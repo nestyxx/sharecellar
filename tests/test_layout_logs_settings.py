@@ -108,7 +108,7 @@ def test_logs_are_readable_and_grouped(env: Env):
     runs = list((logs / "runs").glob("*_run-001.log"))
     assert len(runs) == 1 and "Copié" in runs[0].read_text(encoding="utf-8")
     summary = (logs / "runs.log").read_text(encoding="utf-8")
-    assert "Passage #1" in summary and "archivés" in summary and "copy" in summary
+    assert "Passage #1" in summary and "archivés" in summary and "copie" in summary
 
 
 def test_logs_are_written_in_french(tmp_path):

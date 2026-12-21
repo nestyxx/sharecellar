@@ -38,7 +38,13 @@ def _operator() -> str:
 
 
 def _p(msg: str = "") -> None:
-    print(msg, flush=True)
+    try:
+        print(msg, flush=True)
+    except (
+        UnicodeEncodeError
+    ):  # console Windows en cp1252 : ne jamais planter sur un nom de fichier
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(msg.encode(enc, "replace").decode(enc), flush=True)
 
 
 # ------------------------------------------------------------------ commands
@@ -401,8 +407,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
     )
     svc.audit.event(
         "service_started",
-        f"version {__version__}, mode {cfg.effective_mode}{forced}, deletions_allowed={cfg.deletions_allowed}, "
-        f"schedule '{cfg.defaults.schedule}'",
+        f"version {__version__}, mode {cfg.effective_mode}{forced}, suppressions autorisées : {cfg.deletions_allowed}, "
+        f"planification '{cfg.defaults.schedule}'",
         mode=cfg.effective_mode,
     )
     _p(

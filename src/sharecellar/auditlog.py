@@ -92,6 +92,7 @@ TRIGGERS = {
         "job": "action demandée",
     },
 }
+MODES = {"dry-run": "simulation", "copy": "copie", "live": "réel"}
 LEGACY = (("audit.jsonl", "journal.jsonl"), ("audit.log", "journal.log"))
 
 
@@ -292,7 +293,7 @@ class AuditLog:
                 if self.runs_log.stat().st_size == 0:
                     fh.write(f"# {lang['header_runs']}\n")
                 fh.write(
-                    f"{local:%Y-%m-%d %H:%M}  {lang['run']} #{run:<4} {rec.get('mode') or '-':<8} "
+                    f"{local:%Y-%m-%d %H:%M}  {lang['run']} #{run:<4} {MODES.get(rec.get('mode'), rec.get('mode') or '-'):<10} "
                     f"{kv.get('status', '?'):<8} {kv.get('candidates', '0')} {lang['candidates']}, "
                     f"{kv.get('archived', '0')} {lang['archived']}, {kv.get('skipped', '0')} {lang['skipped_n']}, "
                     f"{kv.get('errors', '0')} {lang['errors']}\n"
@@ -313,7 +314,7 @@ class AuditLog:
                     kv.get("trigger", "").split(":")[0], kv.get("trigger", "")
                 )
                 who = kv.get("trigger", "").partition(":")[2]
-                text = f"== {lang['run']} #{r['run']} {lang['run_started']} ({r.get('mode') or '-'}, {how}{' ' + who if who else ''}) =="
+                text = f"== {lang['run']} #{r['run']} {lang['run_started']} ({MODES.get(r.get('mode'), r.get('mode') or '-')}, {how}{' ' + who if who else ''}) =="
             else:
                 text = (
                     f"== {lang['run']} #{r['run']} {lang['run_finished']} : {kv.get('status', '?')} — "

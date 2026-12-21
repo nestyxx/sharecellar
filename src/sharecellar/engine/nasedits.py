@@ -57,7 +57,7 @@ def scan(cfg: AppConfig, db: Database, audit: AuditLog) -> dict[str, int]:
                     (iso(utcnow()), row["id"]),
                 )
                 _audit_row(
-                    audit, "nas_missing", row, cfg, detail="archived file not found on the NAS"
+                    audit, "nas_missing", row, cfg, detail="fichier archivé introuvable sur le NAS"
                 )
             counts["missing"] += 1
             continue
@@ -92,7 +92,7 @@ def scan(cfg: AppConfig, db: Database, audit: AuditLog) -> dict[str, int]:
                 _audit_row(
                     audit, "nas_modified", row, cfg, size=st.st_size, quickxor=digest,
                     modified=iso(datetime.fromtimestamp(st.st_mtime, tz=UTC)),
-                    detail=f"edited on the NAS (catalog hash {row['quickxor']})",
+                    detail=f"modifié sur le NAS (empreinte du catalogue {row['quickxor']})",
                 )  # fmt: skip
         elif row["nas_state"]:
             db.execute("UPDATE catalog SET nas_state=NULL WHERE id=?", (row["id"],))

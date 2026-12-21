@@ -110,7 +110,7 @@ def test_push_nas_version_puts_the_edit_back_with_its_real_date(archived: Env):
     assert _row(archived)["state"] == "restored" and _row(archived)["nas_state"] is None
     age = utcnow() - parse_iso(node.modified)
     assert timedelta(minutes=5) < age < timedelta(minutes=30)  # dated when it was really edited
-    assert any("edited on the NAS" in r.get("detail", "") for r in archived.audit.tail(20))
+    assert any("modifié sur le NAS" in (r.get("detail") or "") for r in archived.audit.tail(20))
     # it is active again: the next run must not archive it back
     archived.archiver("live").run()
     assert archived.graph.exists(archived.drive, OLD)

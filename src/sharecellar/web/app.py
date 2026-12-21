@@ -150,7 +150,11 @@ def create_app(svc: Service) -> FastAPI:
                        (body.username.strip(), pw, "admin", iso(utcnow())))  # fmt: skip
         setup_token["value"] = None
         csrf = set_cookie(response, body.username.strip())
-        svc.audit.event("user_created", "first administrator (setup)", actor=body.username.strip())
+        svc.audit.event(
+            "user_created",
+            "premier administrateur (configuration initiale)",
+            actor=body.username.strip(),
+        )
         return {"ok": True, "csrf": csrf}
 
     @app.post("/api/login")
@@ -292,7 +296,7 @@ def create_app(svc: Service) -> FastAPI:
         )
         svc.audit.event(
             "rule_set",
-            f"{body.kind}={body.value or ''} on library {body.library_id} /{path}",
+            f"{body.kind}={body.value or ''} sur la bibliothèque {body.library_id} /{path}",
             actor=user["u"],
         )
         return {"ok": True}
@@ -304,7 +308,7 @@ def create_app(svc: Service) -> FastAPI:
         if old:
             svc.audit.event(
                 "rule_removed",
-                f"{old['kind']} on library {old['library_id']} /{old['path']}",
+                f"{old['kind']} sur la bibliothèque {old['library_id']} /{old['path']}",
                 actor=user["u"],
             )
         return {"ok": True}
@@ -357,7 +361,7 @@ def create_app(svc: Service) -> FastAPI:
             raise HTTPException(409, "seuls les fichiers archivés peuvent être restaurés")
         if row["nas_state"] == "modified":
             raise HTTPException(409, "modifié sur le NAS : remontez plutôt la version du NAS")
-        svc.audit.event("restore_requested", f"catalog #{cid}", actor=user["u"])
+        svc.audit.event("restore_requested", f"catalogue n° {cid}", actor=user["u"])
         return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
 
     @app.post("/api/catalog/{cid}/push-nas")
@@ -366,7 +370,9 @@ def create_app(svc: Service) -> FastAPI:
         row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] != "archived" or row["nas_state"] != "modified":
             raise HTTPException(409, "ce fichier n'a pas été modifié sur le NAS")
-        svc.audit.event("restore_requested", f"catalog #{cid} (NAS version)", actor=user["u"])
+        svc.audit.event(
+            "restore_requested", f"catalogue n° {cid} (version du NAS)", actor=user["u"]
+        )
         return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
 
     @app.post("/api/restore-folder")
@@ -394,7 +400,7 @@ def create_app(svc: Service) -> FastAPI:
             svc.queue_job("restore", catalog_id=r["id"], who=user["u"])
         svc.audit.event(
             "restore_requested",
-            f"folder '{path or '/'}': {info['files']} file(s), {info['edited_on_nas']} edited on the NAS",
+            f"dossier '{path or '/'}' : {info['files']} fichier(s), {info['edited_on_nas']} modifié(s) sur le NAS",
             actor=user["u"],
         )
         return {**info, "queued": len(rows)}
@@ -410,7 +416,7 @@ def create_app(svc: Service) -> FastAPI:
         jobs = [svc.queue_job("archive", item_id=i, who=user["u"]) for i in body.item_ids]
         svc.audit.event(
             "archive_requested",
-            f"{len(body.item_ids)} item(s)",
+            f"{len(body.item_ids)} élément(s)",
             actor=user["u"],
             mode=cfg.effective_mode,
         )

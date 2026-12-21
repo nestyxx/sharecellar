@@ -162,10 +162,10 @@ def restore(
         size=src.stat().st_size if edited else row["size"], quickxor=digest,
         modified=row["modified"], rule="restore", duration_ms=int((time.monotonic() - t0) * 1000),
         detail=(
-            f"new item id {item['id']}; NAS copy kept; pushed the version edited on the NAS "
-            f"(catalog hash {row['quickxor']} -> {digest})"
+            f"nouvel identifiant {item['id']} ; copie du NAS conservée ; version modifiée sur le NAS remontée "
+            f"(empreinte du catalogue {row['quickxor']} -> {digest})"
             if edited
-            else f"new item id {item['id']}; NAS copy kept"
+            else f"nouvel identifiant {item['id']} ; copie du NAS conservée"
         ),
     )  # fmt: skip
     return {"item_id": item["id"], "name": name, "path": row["orig_path"], "hash": digest}

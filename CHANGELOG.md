@@ -2,6 +2,12 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [0.3.1] - 2026-12-21
+
+### Modifié
+- Journaux : les modes s'affichent en français (simulation, copie, réel) et les détails d'action sont traduits.
+- Captures d'écran de la documentation mises à jour.
+
 ## [0.3.0] - 2026-12-21
 
 ### Modifié
@@ -9,7 +15,8 @@ Toutes les modifications notables sont consignées ici. Format inspiré de Keep 
 - Logo et icône du navigateur identiques à ceux des autres applications Arobase (« a » blanc sur fond arrondi, aux couleurs de ShareCellar).
 - Pied de page à la manière de WebGest : mentions, version de ShareCellar, crédits. La version n'est plus dans l'en-tête du menu.
 - Explorateur : bouton « ⋯ » de largeur fixe, colonnes mieux espacées.
-- Sur le site de test, `testdata` génère désormais de **vrais** fichiers Word, Excel, PDF, JPEG et texte (ouvrables) au lieu d'octets aléatoires.
+- Les textes du journal (détails d'action, motifs d'exclusion) sont aussi en français ; la CLI ne plante plus sur un nom de fichier non affichable dans une console Windows.
+- Sur le site de test, `testdata` génère désormais de **vrais** fichiers Word, Excel, PDF, JPEG et texte (ouvrables) au lieu d'octets aléatoires (les fichiers Office ouvrables permettent de valider les raccourcis de bout en bout : ouverture dans Word et Excel depuis un raccourci `.url` confirmée).
 
 ## [0.2.0] - 2026-12-21
 

@@ -147,7 +147,7 @@ class Archiver:
                     "INSERT OR IGNORE INTO detected VALUES (?,?,?,?)", (*key, iso(utcnow()))
                 )
                 self._audit("detected", lib, cand.path, cand.item_id, cand.size, cand.quickxor,
-                            cand.modified, cand.rule, detail="dry-run: nothing is copied or deleted")  # fmt: skip
+                            cand.modified, cand.rule, detail="simulation : rien n'est copié ni supprimé")  # fmt: skip
 
     # ================================================================== live
     def _live(self, libs: list[Library], force_items: list[str] | None = None) -> None:
@@ -202,7 +202,7 @@ class Archiver:
                 continue
             rules = planner.RuleSet.load(self.db, lib.id)
             if rules.pinned_by(r["path"]) is not None or r["is_stub"]:
-                self._audit("skipped:pinned", lib, r["path"], iid, r["size"], detail="archive-now refused")  # fmt: skip
+                self._audit("skipped:pinned", lib, r["path"], iid, r["size"], detail="archivage immédiat refusé (élément épinglé)")  # fmt: skip
                 continue
             if self.db.one("SELECT 1 FROM catalog WHERE drive_id=? AND item_id=? AND state != 'skipped'", (lib.drive_id, iid)):  # fmt: skip
                 continue
@@ -264,7 +264,7 @@ class Archiver:
             self._bump(cid, str(exc), reset_state="detected")
             self.stats.errors += 1
             self._audit("error", lib, row["orig_path"], row["item_id"], row["size"],
-                        detail=f"hash mismatch, nothing deleted: {exc}", t0=t0)  # fmt: skip
+                        detail=f"empreinte différente, rien n'est supprimé : {exc}", t0=t0)  # fmt: skip
         except StopRun:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -356,7 +356,7 @@ class Archiver:
             raise HashMismatch(f"attendu {row['quickxor']}, obtenu {digest}")
         self._set(cid, state="verified")
         self._audit("verified", lib, row["orig_path"], row["item_id"], size, digest,
-                    row["modified"], row["rule"], detail="size + quickXorHash match", t0=t0)  # fmt: skip
+                    row["modified"], row["rule"], detail="taille et empreinte quickXorHash identiques", t0=t0)  # fmt: skip
 
     # ---- step 3: atomic placement + sidecar metadata --------------------------------
     def _step_store(self, cid: int, lib: Library) -> None:

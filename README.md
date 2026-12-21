@@ -7,7 +7,7 @@
 [![CI](https://github.com/nestyxx/sharecellar/actions/workflows/ci.yml/badge.svg)](https://github.com/nestyxx/sharecellar/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 ![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED)
-![État](https://img.shields.io/badge/état-pré--version%20v0.2-orange)
+![État](https://img.shields.io/badge/état-pré--version%20v0.3-orange)
 
 [Documentation](docs/) · [Journal des versions](CHANGELOG.md) · [Sécurité](SECURITY.md) · [Contribuer](CONTRIBUTING.md)
 
@@ -23,7 +23,7 @@ dossier, d'archiver **plusieurs sites SharePoint** (chacun avec sa rétention et
 l'archive, de restaurer et de relire tout l'historique. Vos fichiers arrivent **à la racine du dossier du NAS que vous
 choisissez**, dans leur arborescence d'origine, à côté d'un dossier `logs/` en texte brut que n'importe qui peut lire.
 
-> **État : v0.2, pré-version.** Moteur, CLI, interface web et plus de 110 tests automatisés (dont la reprise après plantage)
+> **État : v0.3, pré-version.** Moteur, CLI, interface web et plus de 110 tests automatisés (dont la reprise après plantage)
 > tournent contre un double Microsoft Graph en mémoire, et toute la chaîne (copie, vérification du hash, suppression, quota,
 > restauration, travail sur le NAS) a été éprouvée sur le site de test d'un vrai tenant. La validation sur des données de
 > production se poursuit, en lecture seule d'abord : voir [docs/testing.md](docs/testing.md) et
@@ -134,9 +134,9 @@ peut aussi être remonté en un clic. Détails : [docs/nas-edits.md](docs/nas-ed
 ## Inconnues à valider
 
 Confirmé sur le site de test d'un vrai tenant : le quickXorHash égale celui de SharePoint, `permanentDelete` fonctionne avec le
-rôle `write` et le quota baisse aussitôt, les fichiers extraits sont détectés (avec un `$select` explicite).
-Reste à confirmer ([docs/testing.md](docs/testing.md)) : synchronisation des raccourcis `.url` par OneDrive et ouverture depuis un
-poste du réseau local ; lecture de `retentionLabel` avec `Sites.Selected` sur des fichiers étiquetés ; comportement avec une
+rôle `write` et le quota baisse aussitôt, les fichiers extraits sont détectés (avec un `$select` explicite), les raccourcis `.url`
+se synchronisent par OneDrive et ouvrent le fichier du NAS dans Word, Excel et le lecteur PDF depuis un poste du réseau local.
+Reste à confirmer ([docs/testing.md](docs/testing.md)) : lecture de `retentionLabel` avec `Sites.Selected` sur des fichiers étiquetés ; comportement avec une
 politique de rétention qui conserve les contenus supprimés ; très grosses bibliothèques (centaines de milliers d'éléments).
 
 ## Développement
