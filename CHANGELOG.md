@@ -2,6 +2,12 @@
 
 All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
 
+## [0.1.5] - 2026-12-21
+
+### Fixed
+- `confirm-deletions` crashed inside a container whose uid has no passwd entry (Synology service accounts).
+- `sharecellar restore` now pushes the NAS-edited version of a file edited on the NAS, like the web UI does, instead of refusing.
+
 ## [0.1.4] - 2026-12-21
 
 ### Fixed

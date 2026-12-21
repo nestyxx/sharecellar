@@ -225,9 +225,12 @@ def cmd_restore(args: argparse.Namespace) -> int:
             f"Archived copy: {Path(svc.cfg.destination.root) / (row['dest_rel_path'] or '')}"
         )
         return 0
+    edited = row["nas_state"] == "modified"
+    if edited:
+        _p("This file was edited on the NAS: the edited version is what goes back to SharePoint.")
     try:
         res = restore(svc.cfg, svc.db, svc.graph, svc.audit, row["id"],
-                      rename_on_conflict=args.rename)  # fmt: skip
+                      rename_on_conflict=args.rename, use_nas_version=edited)  # fmt: skip
     except RestoreError as exc:
         _p(f"Restore failed: {exc}")
         return 1
