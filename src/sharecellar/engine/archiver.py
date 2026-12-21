@@ -364,8 +364,10 @@ class Archiver:
             for cand_rel in (rel, alt_rel):
                 cand = self.root.joinpath(*cand_rel)
                 sc = cand.with_name(cand.name + SIDECAR_SUFFIX)
-                if cand.is_file() and cand.stat().st_size == size and (
-                    self._is_ours(cand, row) or not sc.exists()
+                if (
+                    cand.is_file()
+                    and cand.stat().st_size == size
+                    and (self._is_ours(cand, row) or not sc.exists())
                 ):
                     rel, final = cand_rel, cand
                     break
@@ -393,7 +395,9 @@ class Archiver:
                 "id": v.get("id"),
                 "modified": v.get("lastModifiedDateTime"),
                 "size": v.get("size"),
-                "modified_by": ((v.get("lastModifiedBy") or {}).get("user") or {}).get("displayName"),  # fmt: skip
+                "modified_by": ((v.get("lastModifiedBy") or {}).get("user") or {}).get(
+                    "displayName"
+                ),  # fmt: skip
             }
             for v in self.graph.versions(lib.drive_id, row["item_id"])
         ]
@@ -409,18 +413,31 @@ class Archiver:
             })  # fmt: skip
         _, label = self.graph.retention_label(lib.drive_id, row["item_id"])
         meta = {
-            "sharecellar": {"sidecar_version": 1, "tool_version": __version__,
-                            "archived_at": iso(utcnow())},  # fmt: skip
+            "sharecellar": {
+                "sidecar_version": 1,
+                "tool_version": __version__,
+                "archived_at": iso(utcnow()),
+            },  # fmt: skip
             "source": {
-                "site_url": lib.site_url, "library": lib.name, "drive_id": lib.drive_id,
-                "item_id": row["item_id"], "parent_id": row["parent_id"],
-                "path": row["orig_path"], "name": row["name"], "web_url": item.get("webUrl"),
+                "site_url": lib.site_url,
+                "library": lib.name,
+                "drive_id": lib.drive_id,
+                "item_id": row["item_id"],
+                "parent_id": row["parent_id"],
+                "path": row["orig_path"],
+                "name": row["name"],
+                "web_url": item.get("webUrl"),
             },  # fmt: skip
             "file": {
-                "size": row["size"], "quickxor": row["quickxor"], "etag": row["etag"],
-                "created": row["created"], "modified": row["modified"],
+                "size": row["size"],
+                "quickxor": row["quickxor"],
+                "etag": row["etag"],
+                "created": row["created"],
+                "modified": row["modified"],
                 "created_by": ((item.get("createdBy") or {}).get("user") or {}).get("displayName"),
-                "modified_by": ((item.get("lastModifiedBy") or {}).get("user") or {}).get("displayName"),  # fmt: skip
+                "modified_by": ((item.get("lastModifiedBy") or {}).get("user") or {}).get(
+                    "displayName"
+                ),  # fmt: skip
             },  # fmt: skip
             "rule": row["rule"],
             "retention_label": label,

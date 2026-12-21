@@ -54,10 +54,24 @@ def make_config(tmp: Path, **defaults) -> dict:
         "auth": {"type": "secret", "client_secret_env": "SC_TEST_SECRET"},
         "data_dir": str(tmp / "data"),
         "destination": {"root": str(tmp / "archive"), "unc_prefix": r"\\NAS\Archives"},
-        "defaults": {"retention": "3y", "mode": "dry-run", "max_deletions_per_run": 200, **defaults},
-        "safety": {"kill_switch_file": str(tmp / "STOP"), "allow_deletions": True,
-                   "deletion_method": "permanent", "error_rate_min_samples": 100},  # fmt: skip
-        "sites": [{"url": SITE, "libraries": [{"name": "Documents", "exclude": ["**/Modèles/**", "*.one"]}]}],
+        "defaults": {
+            "retention": "3y",
+            "mode": "dry-run",
+            "max_deletions_per_run": 200,
+            **defaults,
+        },
+        "safety": {
+            "kill_switch_file": str(tmp / "STOP"),
+            "allow_deletions": True,
+            "deletion_method": "permanent",
+            "error_rate_min_samples": 100,
+        },  # fmt: skip
+        "sites": [
+            {
+                "url": SITE,
+                "libraries": [{"name": "Documents", "exclude": ["**/Modèles/**", "*.one"]}],
+            }
+        ],
         "web": {"enabled": False},
     }
 

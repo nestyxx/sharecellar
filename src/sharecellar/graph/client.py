@@ -156,7 +156,11 @@ class GraphClient:
     def resolve_site(self, site_url: str) -> dict[str, Any]:
         u = urlparse(site_url)
         data = self._json("GET", f"/sites/{u.netloc}:{quote(u.path.rstrip('/'), safe='/')}")
-        return {"id": data["id"], "name": data.get("displayName", ""), "web_url": data.get("webUrl")}
+        return {
+            "id": data["id"],
+            "name": data.get("displayName", ""),
+            "web_url": data.get("webUrl"),
+        }
 
     def list_drives(self, site_id: str) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -164,7 +168,12 @@ class GraphClient:
         while url:
             data = self._json("GET", url)
             out += [
-                {"id": d["id"], "name": d["name"], "web_url": d.get("webUrl"), "type": d.get("driveType")}
+                {
+                    "id": d["id"],
+                    "name": d["name"],
+                    "web_url": d.get("webUrl"),
+                    "type": d.get("driveType"),
+                }
                 for d in data.get("value", [])
             ]
             url = data.get("@odata.nextLink")
@@ -208,7 +217,10 @@ class GraphClient:
                     )
                 else:
                     resp = self.request(
-                        "GET", f"/drives/{drive_id}/items/{item_id}/content", headers=hdrs, stream=True
+                        "GET",
+                        f"/drives/{drive_id}/items/{item_id}/content",
+                        headers=hdrs,
+                        stream=True,
                     )
             except GraphUnauthorized:
                 # pre-authenticated URL expired: ask for a fresh one and retry this range
@@ -229,7 +241,9 @@ class GraphClient:
 
     def versions(self, drive_id: str, item_id: str) -> list[dict[str, Any]]:
         try:
-            return self._json("GET", f"/drives/{drive_id}/items/{item_id}/versions").get("value", [])
+            return self._json("GET", f"/drives/{drive_id}/items/{item_id}/versions").get(
+                "value", []
+            )
         except GraphError:
             return []
 
@@ -279,10 +293,13 @@ class GraphClient:
     def set_file_times(
         self, drive_id: str, item_id: str, created: str | None, modified: str | None
     ) -> None:
-        info = {k: v for k, v in
-                (("createdDateTime", created), ("lastModifiedDateTime", modified)) if v}
+        info = {
+            k: v for k, v in (("createdDateTime", created), ("lastModifiedDateTime", modified)) if v
+        }
         if info:
-            self.request("PATCH", f"/drives/{drive_id}/items/{item_id}", json={"fileSystemInfo": info})
+            self.request(
+                "PATCH", f"/drives/{drive_id}/items/{item_id}", json={"fileSystemInfo": info}
+            )
 
     def upload(
         self,

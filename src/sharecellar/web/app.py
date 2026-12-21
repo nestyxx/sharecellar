@@ -1,0 +1,435 @@
+"""REST API + static single-page UI. The engine knows nothing about this module."""
+
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+import threading
+from pathlib import Path
+from typing import Any
+
+import yaml
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+
+from .. import __version__
+from ..engine import planner
+from ..service import Service
+from ..util import Retention, human_size, iso, parse_iso, utcnow
+from .security import (
+    MIN_PASSWORD_LEN,
+    LoginThrottle,
+    SessionSigner,
+    hash_password,
+    network_allowed,
+    verify_password,
+)
+
+log = logging.getLogger("sharecellar.web")
+STATIC = Path(__file__).parent / "static"
+COOKIE = "sc_session"
+MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+class Credentials(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class SetupBody(Credentials):
+    token: str
+
+
+class RuleBody(BaseModel):
+    library_id: int
+    path: str = Field(max_length=2000)
+    kind: str = Field(pattern="^(never|retention)$")
+    value: str | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class ArchiveBody(BaseModel):
+    library_id: int
+    item_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class ConfirmBody(BaseModel):
+    plan_id: str
+    password: str
+
+
+class KillBody(BaseModel):
+    on: bool
+
+
+def create_app(svc: Service) -> FastAPI:
+    cfg = svc.cfg
+    app = FastAPI(title="ShareCellar", version=__version__, docs_url=None, redoc_url=None,
+                  openapi_url="/api/openapi.json" if os.environ.get("SHARECELLAR_DEBUG") else None)  # fmt: skip
+    signer = SessionSigner(cfg.data_dir)
+    throttle = LoginThrottle()
+    setup_token: dict[str, str | None] = {"value": None}
+    if not svc.db.one("SELECT 1 FROM users LIMIT 1"):
+        setup_token["value"] = secrets.token_urlsafe(18)
+        log.warning("No user exists yet. First-run setup token (valid until restart): %s",
+                    setup_token["value"])  # fmt: skip
+        print(f"\n  ShareCellar first-run setup token: {setup_token['value']}\n", flush=True)
+
+    # ------------------------------------------------------------ middleware
+    @app.middleware("http")
+    async def guard(request: Request, call_next):  # type: ignore[no-untyped-def]
+        ip = request.client.host if request.client else None
+        if not network_allowed(ip, cfg.web.allowed_networks):
+            return PlainTextResponse(
+                "Forbidden: this interface is reachable from the LAN only.", 403
+            )
+        resp: Response = await call_next(request)
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
+        if request.url.path.startswith("/api/"):
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    # ------------------------------------------------------------- auth deps
+    def session(request: Request) -> dict[str, Any]:
+        data = signer.read(request.cookies.get(COOKIE))
+        if not data:
+            raise HTTPException(401, "authentication required")
+        if request.method in MUTATING and not secrets.compare_digest(
+            request.headers.get("x-csrf-token", ""), data.get("csrf", "")
+        ):
+            raise HTTPException(403, "missing or invalid CSRF token")
+        return data
+
+    def set_cookie(resp: Response, username: str) -> str:
+        value, csrf = signer.issue(username, cfg.web.session_hours)
+        resp.set_cookie(COOKIE, value, max_age=cfg.web.session_hours * 3600, httponly=True,
+                        samesite="strict", secure=cfg.web.secure_cookies, path="/")  # fmt: skip
+        return csrf
+
+    # ----------------------------------------------------------------- public
+    @app.get("/api/session")
+    def get_session(request: Request) -> dict[str, Any]:
+        data = signer.read(request.cookies.get(COOKIE))
+        return {
+            "authenticated": bool(data), "user": data["u"] if data else None,
+            "csrf": data["csrf"] if data else None,
+            "setup_required": setup_token["value"] is not None,
+            "language": cfg.web.language, "version": __version__, "mode": cfg.effective_mode,
+        }  # fmt: skip
+
+    @app.post("/api/setup")
+    def setup(body: SetupBody, response: Response) -> dict[str, Any]:
+        tok = setup_token["value"]
+        if tok is None or not secrets.compare_digest(body.token, tok):
+            raise HTTPException(403, "invalid setup token (see the container log)")
+        try:
+            pw = hash_password(body.password)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        svc.db.execute("INSERT INTO users(username, pw_hash, role, created_at) VALUES (?,?,?,?)",
+                       (body.username.strip(), pw, "admin", iso(utcnow())))  # fmt: skip
+        setup_token["value"] = None
+        csrf = set_cookie(response, body.username.strip())
+        return {"ok": True, "csrf": csrf}
+
+    @app.post("/api/login")
+    def login(body: Credentials, request: Request, response: Response) -> dict[str, Any]:
+        ip = request.client.host if request.client else "?"
+        wait = throttle.blocked_for(ip, body.username)
+        if wait:
+            raise HTTPException(429, f"too many attempts, retry in {wait}s")
+        row = svc.db.one("SELECT * FROM users WHERE username=? COLLATE NOCASE", (body.username,))
+        # verify against a dummy hash too, so timing does not reveal valid usernames
+        stored = row["pw_hash"] if row else "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAA"
+        if not (verify_password(body.password, stored) and row):
+            throttle.fail(ip, body.username)
+            raise HTTPException(401, "invalid username or password")
+        throttle.ok(ip, body.username)
+        svc.db.execute("UPDATE users SET last_login=? WHERE username=?", (iso(utcnow()), row["username"]))  # fmt: skip
+        return {"ok": True, "csrf": set_cookie(response, row["username"])}
+
+    @app.post("/api/logout")
+    def logout(response: Response) -> dict[str, bool]:
+        response.delete_cookie(COOKIE, path="/")
+        return {"ok": True}
+
+    # ---------------------------------------------------------------- overview
+    @app.get("/api/overview")
+    def overview(_: dict = Depends(session)) -> dict[str, Any]:
+        states = {r["state"]: r for r in svc.db.query(
+            "SELECT state, count(*) n, coalesce(sum(size),0) b FROM catalog GROUP BY state")}  # fmt: skip
+        libs = []
+        for r in svc.db.query("SELECT * FROM libraries ORDER BY id"):
+            libs.append({"id": r["id"], "site": r["site_url"], "name": r["name"],
+                         "last_sync": r["last_sync"], "quota_used": r["quota_used"],
+                         "quota_total": r["quota_total"],
+                         "files": svc.db.one("SELECT count(*) c FROM items WHERE library_id=? AND is_folder=0 AND is_root=0", (r["id"],))["c"]})  # fmt: skip
+        archived = states.get("archived")
+        gb = (archived["b"] if archived else 0) / 1024**3
+        nxt = svc.next_run()
+        return {
+            "mode": cfg.effective_mode,
+            "deletions_allowed": cfg.deletions_allowed,
+            "deletions_confirmed": svc.deletions_confirmed,
+            "kill_switch": os.path.exists(cfg.safety.kill_switch_file),
+            "running": svc.run_lock.locked(),
+            "schedule": cfg.defaults.schedule, "next_run": iso(nxt) if nxt else None,
+            "retention_default": cfg.defaults.retention,
+            "libraries": libs,
+            "states": {k: {"files": v["n"], "bytes": v["b"]} for k, v in states.items()},
+            "freed_bytes": archived["b"] if archived else 0,
+            "monthly_saving_usd": round(gb * 0.20, 2),
+            "last_error": svc.last_error,
+            "runs": [dict(r) for r in svc.db.query("SELECT * FROM runs ORDER BY id DESC LIMIT 8")],
+            "jobs": [dict(r) for r in svc.db.query("SELECT * FROM jobs ORDER BY id DESC LIMIT 8")],
+            "failed": svc.db.one("SELECT count(*) c FROM catalog WHERE state='failed'")["c"],
+        }  # fmt: skip
+
+    # ------------------------------------------------------------------- tree
+    @app.get("/api/tree")
+    def tree(library_id: int, path: str = "", _: dict = Depends(session)) -> dict[str, Any]:
+        lib_row = svc.db.one("SELECT * FROM libraries WHERE id=?", (library_id,))
+        if not lib_row:
+            raise HTTPException(404, "unknown library")
+        lib = svc._lib_from_db(lib_row)
+        path = path.strip("/")
+        parent = svc.db.one(
+            "SELECT item_id FROM items WHERE library_id=? AND path=? AND (is_folder=1)",
+            (library_id, path),
+        )
+        if not parent:
+            raise HTTPException(404, "folder not found (is the inventory synced?)")
+        rules = planner.RuleSet.load(svc.db, library_id)
+        now = utcnow()
+        retention, _rt = planner.effective_retention(cfg, lib, rules, path)
+        cutoff = iso(retention.cutoff(now))
+        out = []
+        for r in svc.db.query(
+            "SELECT * FROM items WHERE library_id=? AND parent_id=? AND is_root=0 "
+            "ORDER BY is_folder DESC, name COLLATE NOCASE LIMIT 2000",
+            (library_id, parent["item_id"]),
+        ):
+            st = planner.item_status(cfg, svc.db, lib, rules, r, now)
+            entry = {"id": r["item_id"], "name": r["name"], "path": r["path"],
+                     "folder": bool(r["is_folder"]), "size": r["size"], "modified": r["modified"],
+                     "web_url": r["web_url"], **st}  # fmt: skip
+            if r["is_folder"]:
+                lo, hi = r["path"] + "/", r["path"] + "0"
+                agg = svc.db.one(
+                    "SELECT count(*) n, coalesce(sum(size),0) b FROM items WHERE library_id=? "
+                    "AND is_folder=0 AND path>=? AND path<? AND modified<? AND is_stub=0",
+                    (library_id, lo, hi, cutoff),
+                )
+                tot = svc.db.one(
+                    "SELECT count(*) n, coalesce(sum(size),0) b FROM items WHERE library_id=? "
+                    "AND is_folder=0 AND path>=? AND path<?", (library_id, lo, hi))  # fmt: skip
+                entry.update(old_files=agg["n"], old_bytes=agg["b"], files=tot["n"], bytes=tot["b"])
+                over = rules.retention.get(r["path"])
+                if over:
+                    entry["retention_rule"] = over
+            out.append(entry)
+        return {"path": path, "items": out, "pinned_by": rules.pinned_by(path)}
+
+    # ------------------------------------------------------------------ rules
+    @app.get("/api/rules")
+    def list_rules(_: dict = Depends(session)) -> list[dict[str, Any]]:
+        return [dict(r) for r in svc.db.query(
+            "SELECT r.*, l.name AS library FROM rules r JOIN libraries l ON l.id=r.library_id "
+            "ORDER BY l.name, r.path")]  # fmt: skip
+
+    @app.post("/api/rules")
+    def add_rule(body: RuleBody, user: dict = Depends(session)) -> dict[str, Any]:
+        if body.kind == "retention":
+            try:
+                body.value = str(Retention.parse(body.value or ""))
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        if not svc.db.one("SELECT 1 FROM libraries WHERE id=?", (body.library_id,)):
+            raise HTTPException(404, "unknown library")
+        path = body.path.strip("/")
+        svc.db.execute(
+            "INSERT INTO rules(library_id,path,kind,value,note,created_by,created_at) "
+            "VALUES (?,?,?,?,?,?,?) ON CONFLICT(library_id,path,kind) DO UPDATE SET "
+            "value=excluded.value, note=excluded.note",
+            (body.library_id, path, body.kind, body.value, body.note, user["u"], iso(utcnow())),
+        )
+        return {"ok": True}
+
+    @app.delete("/api/rules/{rule_id}")
+    def delete_rule(rule_id: int, _: dict = Depends(session)) -> dict[str, bool]:
+        svc.db.execute("DELETE FROM rules WHERE id=?", (rule_id,))
+        return {"ok": True}
+
+    @app.get("/api/rules/export")
+    def export_rules(_: dict = Depends(session)) -> PlainTextResponse:
+        rules: dict[str, list[dict[str, Any]]] = {}
+        for r in svc.db.query("SELECT r.*, l.name AS library, l.site_url FROM rules r "
+                              "JOIN libraries l ON l.id=r.library_id ORDER BY l.site_url, l.name, r.path"):  # fmt: skip
+            key = f"{r['site_url']}|{r['library']}"
+            item: dict[str, Any] = {"path": r["path"] or "/", "kind": r["kind"]}
+            if r["value"]:
+                item["retention"] = r["value"]
+            if r["note"]:
+                item["note"] = r["note"]
+            rules.setdefault(key, []).append(item)
+        doc = {"rules": [{"site": k.split("|")[0], "library": k.split("|")[1], "items": v}
+                         for k, v in rules.items()]}  # fmt: skip
+        return PlainTextResponse(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False),
+                                 media_type="text/yaml")  # fmt: skip
+
+    # ------------------------------------------------------------ catalogue
+    @app.get("/api/catalog")
+    def catalog(q: str = "", state: str = "", limit: int = 100, offset: int = 0,
+                _: dict = Depends(session)) -> dict[str, Any]:  # fmt: skip
+        limit = max(1, min(limit, 500))
+        where, params = ["1=1"], []
+        if q:
+            where.append("(c.orig_path LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')")
+            like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            params += [like, like]
+        if state:
+            where.append("c.state=?")
+            params.append(state)
+        base = f"FROM catalog c JOIN libraries l ON l.id=c.library_id WHERE {' AND '.join(where)}"  # noqa: S608
+        total = svc.db.one(f"SELECT count(*) n {base}", params)["n"]  # noqa: S608
+        rows = svc.db.query(
+            f"SELECT c.id,c.orig_path,c.name,c.state,c.size,c.modified,c.archived_at,c.error,"  # noqa: S608
+            f"c.attempts,l.name AS library,c.dest_rel_path {base} ORDER BY c.id DESC LIMIT ? OFFSET ?",
+            [*params, limit, offset],
+        )
+        return {"total": total, "items": [dict(r) for r in rows]}
+
+    @app.post("/api/catalog/{cid}/restore")
+    def restore_item(cid: int, user: dict = Depends(session)) -> dict[str, Any]:
+        row = svc.db.one("SELECT state FROM catalog WHERE id=?", (cid,))
+        if not row or row["state"] not in ("archived", "deleted"):
+            raise HTTPException(409, "only archived files can be restored")
+        return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
+
+    @app.post("/api/catalog/{cid}/retry")
+    def retry_item(cid: int, _: dict = Depends(session)) -> dict[str, bool]:
+        svc.db.execute("UPDATE catalog SET state=CASE WHEN state='failed' THEN 'detected' ELSE state END, "
+                       "attempts=0, error=NULL WHERE id=?", (cid,))  # fmt: skip
+        return {"ok": True}
+
+    @app.post("/api/items/archive")
+    def archive_now(body: ArchiveBody, user: dict = Depends(session)) -> dict[str, Any]:
+        jobs = [svc.queue_job("archive", item_id=i, who=user["u"]) for i in body.item_ids]
+        return {"jobs": jobs, "dry_run": cfg.effective_mode == "dry-run"}
+
+    # ----------------------------------------------------------------- journal
+    @app.get("/api/journal")
+    def journal(limit: int = 200, action: str = "", q: str = "", _: dict = Depends(session)) -> list[dict[str, Any]]:  # fmt: skip
+        return svc.audit.tail(max(1, min(limit, 2000)), action=action or None, query=q or None)
+
+    @app.get("/api/journal/verify")
+    def journal_verify(_: dict = Depends(session)) -> dict[str, Any]:
+        ok, n, msg = svc.audit.verify()
+        return {"ok": ok, "lines": n, "message": msg}
+
+    @app.get("/api/runs")
+    def runs(_: dict = Depends(session)) -> list[dict[str, Any]]:
+        return [dict(r) for r in svc.db.query("SELECT * FROM runs ORDER BY id DESC LIMIT 100")]
+
+    @app.get("/api/jobs")
+    def jobs(_: dict = Depends(session)) -> list[dict[str, Any]]:
+        return [dict(r) for r in svc.db.query("SELECT * FROM jobs ORDER BY id DESC LIMIT 100")]
+
+    # ---------------------------------------------------------------- actions
+    def _bg(name: str, fn) -> dict[str, Any]:  # type: ignore[no-untyped-def]
+        if svc.run_lock.locked():
+            raise HTTPException(409, "an operation is already running")
+        threading.Thread(target=fn, name=name, daemon=True).start()
+        return {"started": name}
+
+    @app.post("/api/run")
+    def run_now(user: dict = Depends(session)) -> dict[str, Any]:
+        return _bg("run", lambda: svc.run_now(f"web:{user['u']}"))
+
+    @app.post("/api/sync")
+    def sync(_: dict = Depends(session)) -> dict[str, Any]:
+        return _bg("sync", svc.sync_only)
+
+    @app.get("/api/plan")
+    def plan(_: dict = Depends(session)) -> dict[str, Any]:
+        result, pid = svc.plan()
+        return {
+            "plan_id": pid, "count": len(result.candidates), "bytes": result.total_bytes,
+            "human": human_size(result.total_bytes),
+            "skipped": dict(result.skipped),
+            "mode": cfg.effective_mode, "deletions_allowed": cfg.deletions_allowed,
+            "confirmed": svc.deletions_confirmed,
+            "items": [{"library": c.library.name, "path": c.path, "size": c.size,
+                       "modified": c.modified, "rule": c.rule} for c in result.candidates[:300]],
+        }  # fmt: skip
+
+    @app.post("/api/confirm-deletions")
+    def confirm(body: ConfirmBody, user: dict = Depends(session)) -> dict[str, bool]:
+        row = svc.db.one("SELECT pw_hash FROM users WHERE username=?", (user["u"],))
+        if not row or not verify_password(body.password, row["pw_hash"]):
+            raise HTTPException(403, "wrong password")
+        if not cfg.deletions_allowed:
+            raise HTTPException(
+                409,
+                "the configuration does not allow deletions "
+                "(mode must be 'live' and safety.allow_deletions true)",
+            )
+        try:
+            svc.confirm_deletions(body.plan_id, user["u"])
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return {"ok": True}
+
+    @app.post("/api/revoke-deletions")
+    def revoke(_: dict = Depends(session)) -> dict[str, bool]:
+        svc.revoke_deletions()
+        return {"ok": True}
+
+    @app.post("/api/kill")
+    def kill(body: KillBody, _: dict = Depends(session)) -> dict[str, bool]:
+        p = Path(cfg.safety.kill_switch_file)
+        if body.on:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(f"stopped from the web UI at {iso(utcnow())}\n")
+        else:
+            p.unlink(missing_ok=True)
+        return {"ok": True}
+
+    @app.post("/api/password")
+    def change_password(body: dict[str, str], user: dict = Depends(session)) -> dict[str, bool]:
+        row = svc.db.one("SELECT pw_hash FROM users WHERE username=?", (user["u"],))
+        if not row or not verify_password(body.get("current", ""), row["pw_hash"]):
+            raise HTTPException(403, "wrong current password")
+        try:
+            new = hash_password(body.get("new", ""))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        svc.db.execute("UPDATE users SET pw_hash=? WHERE username=?", (new, user["u"]))
+        return {"ok": True}
+
+    # -------------------------------------------------------------- static SPA
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/static/{name}", include_in_schema=False)
+    def static(name: str) -> FileResponse:
+        p = (STATIC / name).resolve()
+        if p.parent != STATIC.resolve() or not p.is_file():
+            raise HTTPException(404)
+        return FileResponse(p)
+
+    @app.get("/healthz", include_in_schema=False)
+    def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
+
+    _ = parse_iso, MIN_PASSWORD_LEN  # re-exported helpers kept for future endpoints
+    return app

@@ -1,0 +1,224 @@
+"""Application context shared by the CLI and the web UI: DB, audit log, Graph, scheduler, jobs."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from croniter import croniter
+
+from .auditlog import AuditLog
+from .config import AppConfig
+from .db import Database
+from .engine import planner
+from .engine.archiver import Archiver
+from .engine.inventory import Library, ensure_libraries, sync_library
+from .engine.restore import RestoreError, restore
+from .graph.api import GraphAPI
+from .util import iso, utcnow
+
+log = logging.getLogger("sharecellar.service")
+
+
+def real_graph(cfg: AppConfig) -> GraphAPI:
+    from .graph.auth import TokenProvider
+    from .graph.client import GraphClient
+
+    return GraphClient(
+        cfg.graph_base_url,
+        TokenProvider(cfg).token,
+        read_only=not cfg.deletions_allowed,  # SharePoint is writable ONLY in gated live mode
+        max_retries=cfg.limits.max_retries,
+        timeout=cfg.limits.request_timeout_s,
+        download_chunk=cfg.limits.download_chunk_mb * 1024 * 1024,
+    )
+
+
+class Service:
+    def __init__(
+        self,
+        cfg: AppConfig,
+        *,
+        db: Database | None = None,
+        audit: AuditLog | None = None,
+        graph_factory: Callable[[AppConfig], GraphAPI] = real_graph,
+    ):
+        self.cfg = cfg
+        data = Path(cfg.data_dir)
+        self.db = db or Database(data / "state.db")
+        self.audit = audit or AuditLog(data / "audit")
+        self._graph_factory = graph_factory
+        self._graph: GraphAPI | None = None
+        self.run_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self.last_error: str | None = None
+
+    # ------------------------------------------------------------------ graph
+    @property
+    def graph(self) -> GraphAPI:
+        if self._graph is None:
+            self._graph = self._graph_factory(self.cfg)
+        return self._graph
+
+    def libraries(self) -> list[Library]:
+        return ensure_libraries(self.cfg, self.db, self.graph)
+
+    # ------------------------------------------------------------------- runs
+    def run_now(self, trigger: str = "manual", force_items: list[str] | None = None,
+                progress: Callable[[str], None] | None = None) -> int | None:  # fmt: skip
+        if not self.run_lock.acquire(blocking=False):
+            return None  # a run is already in progress
+        try:
+            return Archiver(self.cfg, self.db, self.graph, self.audit, progress=progress).run(
+                trigger=trigger, force_items=force_items
+            )
+        finally:
+            self.run_lock.release()
+
+    def sync_only(self, progress: Callable[[str], None] | None = None) -> list[Library]:
+        with self.run_lock:
+            libs = self.libraries()
+            for lib in libs:
+                if progress:
+                    progress(f"syncing {lib.site_url} / {lib.name}")
+                sync_library(self.cfg, self.db, self.graph, lib)
+            return libs
+
+    def plan(self, libs: list[Library] | None = None) -> tuple[planner.PlanResult, str]:
+        libs = libs or [self._lib_from_db(r) for r in self.db.query("SELECT * FROM libraries")]
+        result = planner.build_plan(self.cfg, self.db, libs)
+        pid = planner.plan_digest(result)
+        self.db.execute(
+            "INSERT OR IGNORE INTO plans(id, created_at, candidates, total_bytes) VALUES (?,?,?,?)",
+            (pid, iso(utcnow()), len(result.candidates), result.total_bytes),
+        )
+        return result, pid
+
+    def _lib_from_db(self, r: Any) -> Library:
+        found = self.cfg.find_library(r["site_url"], r["name"])
+        if not found:
+            raise RuntimeError(f"library {r['name']} is no longer in the configuration")
+        site, lib = found
+        return Library(r["id"], r["site_url"], r["site_name"] or "", r["name"], r["drive_id"], site, lib)  # fmt: skip
+
+    def configured_libraries(self) -> list[Library]:
+        """Libraries known to the local DB that are still configured (no network access)."""
+        out = []
+        for r in self.db.query("SELECT * FROM libraries ORDER BY id"):
+            if self.cfg.find_library(r["site_url"], r["name"]):
+                out.append(self._lib_from_db(r))
+        return out
+
+    # ------------------------------------------------------------ confirmation
+    def confirm_deletions(self, plan_id: str, who: str) -> None:
+        if not self.db.one("SELECT 1 FROM plans WHERE id=?", (plan_id,)):
+            raise ValueError("unknown plan id; run 'sharecellar plan' first")
+        self.db.execute("UPDATE plans SET confirmed_at=?, confirmed_by=? WHERE id=?",
+                        (iso(utcnow()), who, plan_id))  # fmt: skip
+        self.db.set_meta("deletions_confirmed", "1")
+        self.db.set_meta("deletions_confirmed_plan", plan_id)
+        self.db.set_meta("deletions_confirmed_by", who)
+
+    def revoke_deletions(self) -> None:
+        self.db.set_meta("deletions_confirmed", "0")
+
+    @property
+    def deletions_confirmed(self) -> bool:
+        return self.db.get_meta("deletions_confirmed") == "1"
+
+    # -------------------------------------------------------------------- jobs
+    def queue_job(self, kind: str, *, item_id: str | None = None, drive_id: str | None = None,
+                  catalog_id: int | None = None, who: str = "") -> int:  # fmt: skip
+        return self.db.insert(
+            "INSERT INTO jobs(kind, drive_id, item_id, catalog_id, requested_by, created_at) "
+            "VALUES (?,?,?,?,?,?)",
+            (kind, drive_id, item_id, catalog_id, who, iso(utcnow())),
+        )
+
+    def process_jobs(self) -> int:
+        """Run queued UI actions. Returns how many were handled."""
+        jobs = self.db.query("SELECT * FROM jobs WHERE state='queued' ORDER BY id LIMIT 20")
+        if not jobs:
+            return 0
+        done = 0
+        archive_ids = [j for j in jobs if j["kind"] == "archive"]
+        if archive_ids:
+            ok = self._finish(archive_ids, lambda: self.run_now("job", [j["item_id"] for j in archive_ids]))  # fmt: skip
+            done += len(archive_ids) if ok else 0
+        for j in (j for j in jobs if j["kind"] == "restore"):
+
+            def do(job=j):
+                with self.run_lock:
+                    return restore(
+                        self.cfg, self.db, self.graph, self.audit, int(job["catalog_id"])
+                    )
+
+            if self._finish([j], do):
+                done += 1
+        return done
+
+    def _finish(self, jobs: list[Any], fn: Callable[[], Any]) -> bool:
+        ids = [j["id"] for j in jobs]
+        q = ",".join("?" * len(ids))
+        self.db.execute(f"UPDATE jobs SET state='running' WHERE id IN ({q})", ids)  # noqa: S608
+        try:
+            res = fn()
+            if res is None:  # run lock busy: try again later
+                self.db.execute(f"UPDATE jobs SET state='queued' WHERE id IN ({q})", ids)  # noqa: S608
+                return False
+            state, result = "done", ("dry-run: nothing was copied or deleted"
+                                     if self.cfg.effective_mode == "dry-run" else str(res)[:300])  # fmt: skip
+        except RestoreError as exc:
+            state, result = "failed", str(exc)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("job failed")
+            state, result = "failed", f"{type(exc).__name__}: {exc}"[:300]
+        self.db.execute(
+            f"UPDATE jobs SET state=?, result=?, finished_at=? WHERE id IN ({q})",  # noqa: S608
+            [state, result, iso(utcnow()), *ids],
+        )
+        return True
+
+    # --------------------------------------------------------------- scheduler
+    def next_run(self) -> datetime | None:
+        try:
+            return croniter(self.cfg.defaults.schedule, utcnow()).get_next(datetime)
+        except (ValueError, KeyError):
+            return None
+
+    def start_background(self) -> None:
+        if not croniter.is_valid(self.cfg.defaults.schedule):
+            raise ValueError(f"invalid cron expression: {self.cfg.defaults.schedule!r}")
+        for target, name in ((self._scheduler_loop, "scheduler"), (self._jobs_loop, "jobs")):
+            t = threading.Thread(target=target, name=f"sharecellar-{name}", daemon=True)
+            t.start()
+            self._threads.append(t)
+
+    def stop_background(self) -> None:
+        self._stop.set()
+
+    def _scheduler_loop(self) -> None:
+        it = croniter(self.cfg.defaults.schedule, utcnow())
+        nxt = it.get_next(datetime)
+        while not self._stop.wait(5):
+            if utcnow() >= nxt:
+                try:
+                    self.run_now("schedule")
+                except Exception as exc:  # noqa: BLE001
+                    self.last_error = f"{type(exc).__name__}: {exc}"
+                    log.exception("scheduled run crashed")
+                nxt = croniter(self.cfg.defaults.schedule, utcnow()).get_next(datetime)
+
+    def _jobs_loop(self) -> None:
+        while not self._stop.wait(3):
+            try:
+                self.process_jobs()
+            except Exception:  # noqa: BLE001
+                log.exception("job worker error")
+            time.sleep(0)

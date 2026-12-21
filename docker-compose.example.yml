@@ -1,0 +1,27 @@
+# Copy to docker-compose.yml (Synology: Container Manager > Project > Create) and adapt the
+# three host paths. See docs/synology.md.
+services:
+  sharecellar:
+    image: ghcr.io/nestyxx/sharecellar:latest   # pin a version tag in production
+    container_name: sharecellar
+    restart: unless-stopped
+    # Run as the owner of the shared folders. On DSM: `id <your-service-user>` over SSH.
+    user: "1026:100"
+    ports:
+      - "8080:8080"            # web UI, LAN only. Do NOT expose it to the Internet.
+    environment:
+      TZ: Europe/Paris
+      # Safety net while testing: forces dry-run whatever config.yaml says. Remove to go live.
+      SHARECELLAR_FORCE_DRY_RUN: "1"
+      # If auth.type is "secret": SHARECELLAR_CLIENT_SECRET: "..." (prefer a secret *file*).
+    volumes:
+      - /volume1/docker/sharecellar/config:/config:ro   # config.yaml, cert.pem, key.pem
+      - /volume1/docker/sharecellar/data:/data          # SQLite state + permanent audit journal
+      - /volume1/Archives/SharePoint:/archive           # the "cellar" (cold storage)
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

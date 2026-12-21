@@ -15,7 +15,9 @@ def test_retention_cutoff_calendar():
     assert Retention.parse("3y").cutoff(now) == datetime(2023, 3, 31, tzinfo=UTC)
     assert Retention.parse("1m").cutoff(now) == datetime(2026, 2, 28, tzinfo=UTC)
     assert Retention.parse("90d").cutoff(now) == datetime(2025, 12, 31, tzinfo=UTC)
-    assert Retention.parse("1y").cutoff(datetime(2024, 2, 29, tzinfo=UTC)) == datetime(2023, 2, 28, tzinfo=UTC)
+    assert Retention.parse("1y").cutoff(datetime(2024, 2, 29, tzinfo=UTC)) == datetime(
+        2023, 2, 28, tzinfo=UTC
+    )
 
 
 @pytest.mark.parametrize("bad", ["", "3", "abc", "0y", "-1y", "3 years"])
@@ -94,3 +96,51 @@ def test_audit_chain_detects_tampering(tmp_path):
 def test_audit_rejects_unknown_action(tmp_path):
     with pytest.raises(ValueError):
         AuditLog(tmp_path).write("weird")
+
+
+def test_example_config_is_valid():
+    from pathlib import Path
+
+    cfg = load_config(Path(__file__).parent.parent / "config.example.yaml")
+    assert cfg.defaults.mode == "dry-run" and cfg.safety.allow_deletions is False
+    assert cfg.safety.deletion_method == "recycle_bin"
+
+
+def test_certificate_auth_builds_credential_without_network(tmp_path):
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    from sharecellar.config import AppConfig
+    from sharecellar.graph.auth import TokenProvider
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "t")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=30))
+        .sign(key, hashes.SHA256())
+    )  # fmt: skip
+    (tmp_path / "cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    (tmp_path / "key.pem").write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    data = make_config(tmp_path)
+    data["auth"] = {
+        "type": "certificate",
+        "cert_path": str(tmp_path / "cert.pem"),
+        "key_path": str(tmp_path / "key.pem"),
+    }
+    tp = TokenProvider(AppConfig.model_validate(data))
+    assert len(tp._credential["thumbprint"]) == 40
+    data["auth"]["cert_path"] = str(tmp_path / "missing.pem")
+    with pytest.raises(ConfigError, match="file not found"):
+        TokenProvider(AppConfig.model_validate(data))

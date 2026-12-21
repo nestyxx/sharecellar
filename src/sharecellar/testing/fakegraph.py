@@ -275,7 +275,13 @@ class FakeGraph:
         return self._json(drive_id, self._new(drive_id, parent_id, name, True))
 
     def upload(
-        self, drive_id: str, parent_id: str, name: str, source: Path | bytes, *, replace: bool = False
+        self,
+        drive_id: str,
+        parent_id: str,
+        name: str,
+        source: Path | bytes,
+        *,
+        replace: bool = False,
     ) -> dict[str, Any]:
         self._write("upload", drive_id, parent_id, name)
         data = source if isinstance(source, bytes) else Path(source).read_bytes()

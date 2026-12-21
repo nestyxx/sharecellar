@@ -26,26 +26,40 @@ class TokenProvider:
     def __init__(self, cfg: AppConfig):
         self._cfg = cfg
         self._lock = threading.Lock()
-        authority = f"{cfg.authority_host.rstrip('/')}/{cfg.tenant_id}"
+        self._app: msal.ConfidentialClientApplication | None = None
+        self._credential = self._build_credential()  # fails fast on missing/invalid files
+
+    def _build_credential(self) -> str | dict:
+        cfg = self._cfg
         if cfg.auth.type == "certificate":
             cert_path, key_path = Path(cfg.auth.cert_path or ""), Path(cfg.auth.key_path or "")
             for p in (cert_path, key_path):
                 if not p.is_file():
                     raise ConfigError(f"auth: file not found: {p}")
-            credential: str | dict = {
+            try:
+                thumb = _thumbprint(cert_path.read_bytes())
+            except ValueError as exc:
+                raise ConfigError(f"auth: {cert_path} is not a valid PEM certificate") from exc
+            return {
                 "private_key": key_path.read_text(encoding="utf-8"),
-                "thumbprint": _thumbprint(cert_path.read_bytes()),
+                "thumbprint": thumb,
                 "public_certificate": cert_path.read_text(encoding="utf-8"),
             }
-        else:
-            credential = cfg.read_client_secret()
-        self._app = msal.ConfidentialClientApplication(
-            cfg.client_id, authority=authority, client_credential=credential
-        )
+        return cfg.read_client_secret()
+
+    def _client(self) -> msal.ConfidentialClientApplication:
+        if self._app is None:  # lazy: msal performs authority discovery over the network
+            cfg = self._cfg
+            self._app = msal.ConfidentialClientApplication(
+                cfg.client_id,
+                authority=f"{cfg.authority_host.rstrip('/')}/{cfg.tenant_id}",
+                client_credential=self._credential,
+            )
+        return self._app
 
     def token(self) -> str:
         with self._lock:
-            result = self._app.acquire_token_for_client(scopes=SCOPE)
+            result = self._client().acquire_token_for_client(scopes=SCOPE)
         if "access_token" not in result:
             # error_description can echo identifiers but never secrets; keep it short.
             code = result.get("error", "unknown_error")

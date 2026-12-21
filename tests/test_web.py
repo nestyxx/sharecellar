@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sharecellar.config import AppConfig
+from sharecellar.service import Service
+from sharecellar.web.app import create_app
+from sharecellar.web.security import hash_password, network_allowed, verify_password
+
+from .conftest import Env, make_config
+
+PW = "correct horse battery"
+
+
+@pytest.fixture
+def web(env: Env, capsys):
+    data = make_config(env.tmp, mode="live")
+    data["web"] = {"enabled": True}
+    cfg = AppConfig.model_validate(data)
+    svc = Service(cfg, db=env.db, audit=env.audit, graph_factory=lambda c: env.graph)
+    svc.sync_only()
+    app = create_app(svc)
+    token = re.search(r"setup token: (\S+)", capsys.readouterr().out).group(1)
+    client = TestClient(app, client=("192.168.1.50", 40000))
+    return client, svc, token, env
+
+
+def _login(client, svc, token):
+    r = client.post("/api/setup", json={"token": token, "username": "admin", "password": PW})
+    assert r.status_code == 200, r.text
+    return client.get("/api/session").json()["csrf"]
+
+
+def test_password_hashing():
+    h = hash_password(PW)
+    assert verify_password(PW, h) and not verify_password("nope", h)
+    with pytest.raises(ValueError):
+        hash_password("short")
+
+
+def test_lan_only():
+    nets = ["10.0.0.0/8", "192.168.0.0/16", "127.0.0.0/8"]
+    assert network_allowed("192.168.1.9", nets) and network_allowed("127.0.0.1", nets)
+    assert not network_allowed("8.8.8.8", nets) and not network_allowed(None, nets)
+
+
+def test_public_ip_is_rejected(web):
+    _, svc, _, _ = web
+    outsider = TestClient(create_app(svc), client=("203.0.113.9", 1))
+    assert outsider.get("/").status_code == 403
+    assert outsider.get("/api/session").status_code == 403
+
+
+def test_no_default_account_and_setup_needs_token(web):
+    client, _, token, _ = web
+    assert client.get("/api/session").json()["setup_required"] is True
+    assert (
+        client.post("/api/login", json={"username": "admin", "password": "admin"}).status_code
+        == 401
+    )
+    bad = client.post("/api/setup", json={"token": "wrong", "username": "a", "password": PW})
+    assert bad.status_code == 403
+    weak = client.post("/api/setup", json={"token": token, "username": "a", "password": "short"})
+    assert weak.status_code == 422
+    assert client.get("/api/overview").status_code == 401  # nothing is open before login
+
+
+def test_login_throttle_and_csrf(web):
+    client, svc, token, _ = web
+    csrf = _login(client, svc, token)
+    # mutating call without the CSRF header is refused even with a valid cookie
+    assert client.post("/api/sync").status_code == 403
+    assert client.post("/api/sync", headers={"x-csrf-token": csrf}).status_code == 200
+    other = TestClient(create_app(svc), client=("192.168.1.77", 1))
+    for _ in range(5):
+        assert (
+            other.post("/api/login", json={"username": "admin", "password": "bad"}).status_code
+            == 401
+        )
+    assert other.post("/api/login", json={"username": "admin", "password": PW}).status_code == 429
+
+
+def test_tree_pin_inheritance_and_status(web):
+    client, svc, token, env = web
+    csrf = _login(client, svc, token)
+    h = {"x-csrf-token": csrf}
+    lib = svc.db.one("SELECT id FROM libraries")["id"]
+    root = client.get(f"/api/tree?library_id={lib}").json()
+    names = {i["name"]: i for i in root["items"]}
+    assert names["Archives"]["folder"] and names["Archives"]["old_files"] >= 1
+    assert names["notes.one"]["status"] == "archivable"  # glob exclusion applies at run time
+    r = client.post(
+        "/api/rules", headers=h, json={"library_id": lib, "path": "Archives", "kind": "never"}
+    )
+    assert r.status_code == 200
+    sub = {
+        i["name"]: i
+        for i in client.get(f"/api/tree?library_id={lib}&path=Archives").json()["items"]
+    }
+    assert sub["vieux.pdf"]["status"] == "pinned" and sub["vieux.pdf"]["pinned_by"] == "Archives"
+    rules = client.get("/api/rules").json()
+    assert len(rules) == 1
+    exported = client.get("/api/rules/export").text
+    assert "Archives" in exported and "never" in exported
+    client.delete(f"/api/rules/{rules[0]['id']}", headers=h)
+    assert client.get("/api/rules").json() == []
+
+
+def test_invalid_retention_rule_rejected(web):
+    client, svc, token, _ = web
+    csrf = _login(client, svc, token)
+    lib = svc.db.one("SELECT id FROM libraries")["id"]
+    r = client.post("/api/rules", headers={"x-csrf-token": csrf},
+                    json={"library_id": lib, "path": "Clients", "kind": "retention", "value": "forever"})  # fmt: skip
+    assert r.status_code == 422
+
+
+def test_confirm_deletions_needs_password_and_plan(web):
+    client, svc, token, _ = web
+    csrf = _login(client, svc, token)
+    h = {"x-csrf-token": csrf}
+    plan = client.get("/api/plan").json()
+    assert plan["count"] == 2 and plan["confirmed"] is False
+    wrong = client.post("/api/confirm-deletions", headers=h, json={"plan_id": plan["plan_id"], "password": "nope"})  # fmt: skip
+    assert wrong.status_code == 403
+    assert not svc.deletions_confirmed
+    ok = client.post("/api/confirm-deletions", headers=h, json={"plan_id": plan["plan_id"], "password": PW})  # fmt: skip
+    assert ok.status_code == 200 and svc.deletions_confirmed
+    assert client.post("/api/revoke-deletions", headers=h).status_code == 200 and not svc.deletions_confirmed  # fmt: skip
+
+
+def test_archive_now_job_and_restore_via_api(web):
+    client, svc, token, env = web
+    csrf = _login(client, svc, token)
+    h = {"x-csrf-token": csrf}
+    lib = svc.db.one("SELECT id FROM libraries")["id"]
+    plan = client.get("/api/plan").json()
+    client.post(
+        "/api/confirm-deletions", headers=h, json={"plan_id": plan["plan_id"], "password": PW}
+    )
+    iid = env.graph.node(env.drive, "Clients/contrat 2019.docx").id
+    r = client.post("/api/items/archive", headers=h, json={"library_id": lib, "item_ids": [iid]})
+    assert r.status_code == 200
+    svc.process_jobs()
+    assert not env.graph.exists(env.drive, "Clients/contrat 2019.docx")
+    cat = client.get("/api/catalog?state=archived").json()
+    assert cat["total"] >= 1
+    cid = next(i["id"] for i in cat["items"] if i["orig_path"] == "Clients/contrat 2019.docx")
+    assert client.post(f"/api/catalog/{cid}/restore", headers=h).status_code == 200
+    svc.process_jobs()
+    assert env.graph.exists(env.drive, "Clients/contrat 2019.docx")
+    jobs = client.get("/api/jobs").json()
+    assert all(j["state"] == "done" for j in jobs)
+    assert client.get("/api/journal/verify").json()["ok"]
+
+
+def test_static_assets_and_security_headers(web):
+    client, *_ = web
+    r = client.get("/")
+    assert r.status_code == 200 and "script-src 'self'" in r.headers["content-security-policy"]
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/..%2f..%2fconfig.py").status_code == 404
+    assert client.get("/healthz").json()["status"] == "ok"

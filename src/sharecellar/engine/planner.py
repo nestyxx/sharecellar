@@ -33,7 +33,9 @@ class RuleSet:
     @classmethod
     def load(cls, db: Database, library_id: int) -> RuleSet:
         rs = cls()
-        for r in db.query("SELECT path, kind, value, note FROM rules WHERE library_id=?", (library_id,)):
+        for r in db.query(
+            "SELECT path, kind, value, note FROM rules WHERE library_id=?", (library_id,)
+        ):
             p = r["path"].strip("/")
             if r["kind"] == "never":
                 rs.never[p] = r["note"] or ""
@@ -113,8 +115,7 @@ def iter_candidates(
     already = {
         r["item_id"]
         for r in db.query(
-            "SELECT item_id FROM catalog WHERE drive_id=? AND state IN "
-            "('archived','restored')",
+            "SELECT item_id FROM catalog WHERE drive_id=? AND state IN ('archived','restored')",
             (lib.drive_id,),
         )
     }
@@ -209,7 +210,12 @@ def item_status(
     """Status of one inventory row for the UI: active / archivable / pinned / archived / stub."""
     path = row["path"]
     if row["is_stub"]:
-        return {"status": "stub"}
+        c = db.one("SELECT id, size FROM catalog WHERE stub_item_id=?", (row["item_id"],))
+        return (
+            {"status": "archived", "catalog_id": c["id"], "archived_size": c["size"]}
+            if c
+            else {"status": "stub"}
+        )
     pin = rules.pinned_by(path)
     cat = db.one(
         "SELECT state FROM catalog WHERE drive_id=? AND item_id=?", (lib.drive_id, row["item_id"])

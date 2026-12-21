@@ -273,7 +273,9 @@ def test_crash_between_delete_and_stub_recreates_stub(env: Env):
     env.graph.hooks["upload"] = boom
     with pytest.raises(Crash):
         env.archiver("live").run()
-    assert not env.graph.exists(env.drive, OLDER)  # processed first (oldest): deleted, verified copy exists
+    assert not env.graph.exists(
+        env.drive, OLDER
+    )  # processed first (oldest): deleted, verified copy exists
     assert _catalog(env, OLDER)["state"] == "deleted"
     assert quickxor_file(str(_archive_file(env, OLDER))) == _catalog(env, OLDER)["quickxor"]
     del env.graph.hooks["upload"]

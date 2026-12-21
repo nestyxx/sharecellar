@@ -35,7 +35,9 @@ def find_catalog(db: Database, cfg: AppConfig, ref: str) -> Any:
         cp = configparser.ConfigParser()
         try:
             cp.read_string(text)
-            return db.one("SELECT * FROM catalog WHERE id=?", (int(cp["ShareCellar"]["CatalogId"]),))
+            return db.one(
+                "SELECT * FROM catalog WHERE id=?", (int(cp["ShareCellar"]["CatalogId"]),)
+            )
         except (configparser.Error, KeyError, ValueError):
             pass
     norm = ref.replace("\\", "/").strip("/")
@@ -82,7 +84,9 @@ def restore(
         raise RestoreError(f"archived file missing on the NAS: {src}")
     digest = quickxor_file(str(src))
     if digest != row["quickxor"]:
-        raise RestoreError("archived copy is corrupted (hash differs from the catalog); not restoring")
+        raise RestoreError(
+            "archived copy is corrupted (hash differs from the catalog); not restoring"
+        )
     if getattr(graph, "read_only", True):
         raise RestoreError(
             "read-only mode: restoring writes to SharePoint. Run with mode 'live' "
@@ -102,7 +106,10 @@ def restore(
     name = row["name"]
     existing = graph.child_by_name(drive, parent, name)
     item: dict[str, Any]
-    if existing and ((existing.get("file") or {}).get("hashes") or {}).get("quickXorHash") == digest:
+    if (
+        existing
+        and ((existing.get("file") or {}).get("hashes") or {}).get("quickXorHash") == digest
+    ):
         item = existing  # a previous (interrupted) restore already put it back
     else:
         if existing:
@@ -116,9 +123,9 @@ def restore(
         item = graph.upload(drive, parent, name, src)
     got = ((item.get("file") or {}).get("hashes") or {}).get("quickXorHash")
     if got is None:
-        got = (((graph.get_item(drive, item["id"]) or {}).get("file") or {}).get("hashes") or {}).get(
-            "quickXorHash"
-        )
+        got = (
+            ((graph.get_item(drive, item["id"]) or {}).get("file") or {}).get("hashes") or {}
+        ).get("quickXorHash")
     if got != digest:
         raise RestoreError("uploaded file does not match the archive (hash differs); stub kept")
     f = meta.get("file", {})
