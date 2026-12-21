@@ -38,9 +38,11 @@ def test_dry_run_detects_but_touches_nothing(env: Env):
     detected = [r["path"] for r in env.audit.tail() if r["action"] == "detected"]
     # old files found; recent file, *.one and Modèles/** excluded
     assert sorted(detected) == sorted([OLD, OLDER])
-    n_before = len(env.audit.tail(10_000))
-    env.archiver().run()  # second night: same files, no journal spam
-    assert len(env.audit.tail(10_000)) == n_before
+    n_before = len(env.actions())
+    env.archiver().run()  # second night: same files, no per-file journal spam
+    assert len(env.actions()) == n_before
+    events = [r["action"] for r in env.audit.tail(10_000) if r["action"].startswith("event:")]
+    assert events.count("event:run_started") == 2 and events.count("event:run_finished") == 2
 
 
 def test_read_only_client_blocks_every_write(env: Env):

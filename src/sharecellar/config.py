@@ -156,6 +156,7 @@ class AppConfig(_Base):
     graph_base_url: str = "https://graph.microsoft.com/v1.0"
     authority_host: str = "https://login.microsoftonline.com"
     data_dir: str = "/data"
+    journal_dir: str = ""  # default: <destination.root>/_ShareCellar/journal (next to the archive)
     destination: DestinationConfig = Field(default_factory=DestinationConfig)
     defaults: DefaultsConfig = Field(default_factory=DefaultsConfig)
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
@@ -165,6 +166,15 @@ class AppConfig(_Base):
     sites: list[SiteConfig] = Field(default_factory=list)
 
     # --------------------------------------------------------- derived helpers
+    @property
+    def journal_path(self) -> str:
+        """Where the permanent journal lives: with the archive, so it is backed up and kept with it."""
+        if self.journal_dir:
+            return self.journal_dir
+        if self.destination.root:
+            return str(Path(self.destination.root) / "_ShareCellar" / "journal")
+        return str(Path(self.data_dir) / "audit")
+
     @property
     def effective_mode(self) -> str:
         """``dry-run`` unless live mode is requested AND not overridden by the environment."""

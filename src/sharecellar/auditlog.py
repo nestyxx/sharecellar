@@ -19,7 +19,7 @@ from .util import iso, utcnow
 ACTIONS = {
     "detected", "copied", "verified", "deleted", "stub_created", "restored", "error",
 }  # fmt: skip
-# "skipped:<reason>" is also valid.
+# "skipped:<reason>" and "event:<name>" (runs, rules, logins, emergency stop...) are also valid.
 
 GENESIS = "0" * 64
 
@@ -65,7 +65,7 @@ class AuditLog:
         detail: str | None = None,
         mode: str | None = None,
     ) -> dict[str, Any]:
-        if not (action in ACTIONS or action.startswith("skipped:")):
+        if not (action in ACTIONS or action.startswith(("skipped:", "event:"))):
             raise ValueError(f"unknown audit action {action!r}")
         rec: dict[str, Any] = {
             "ts": iso(utcnow()),
@@ -97,6 +97,14 @@ class AuditLog:
             self._last = chain
         rec["chain"] = chain
         return rec
+
+    def event(self, name: str, detail: str | None = None, *, run_id: int | None = None,
+              mode: str | None = None, actor: str | None = None) -> dict[str, Any]:  # fmt: skip
+        """Record something that is not a file action: a run, a rule change, a login, a stop..."""
+        who = f"[{actor}] " if actor else ""
+        return self.write(
+            f"event:{name}", run_id=run_id, mode=mode, detail=(who + (detail or "")).strip() or None
+        )
 
     @staticmethod
     def _human(r: dict[str, Any]) -> str:

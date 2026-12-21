@@ -51,15 +51,24 @@ param(
   [Parameter(ParameterSetName = 'Revoke', Mandatory)]
   [Parameter(ParameterSetName = 'List', Mandatory)] [string[]] $SiteUrl,
   [Parameter(ParameterSetName = 'Grant')] [ValidateSet('read', 'write')] [string] $Role = 'read',
-  [string] $TenantId
+  [string] $TenantId,
+  [securestring] $AccessToken,   # pre-obtained Graph token (alternative to interactive sign-in)
+  [switch] $UseDeviceCode   # sign in with a device code (headless sessions, or another browser profile)
 )
 
 $ErrorActionPreference = 'Stop'
 $GraphAppId = '00000003-0000-0000-c000-000000000000'
 
 function Connect-Graph([string[]] $Scopes) {
+  if ($AccessToken) {
+    Connect-MgGraph -AccessToken $AccessToken -NoWelcome | Out-Null
+    $ctx = Get-MgContext
+    Write-Host "Using the supplied access token (tenant $($ctx.TenantId))" -ForegroundColor Cyan
+    return $ctx
+  }
   $p = @{ Scopes = $Scopes; NoWelcome = $true }
   if ($TenantId) { $p.TenantId = $TenantId }
+  if ($UseDeviceCode) { $p.UseDeviceCode = $true }
   Connect-MgGraph @p | Out-Null
   $ctx = Get-MgContext
   Write-Host "Signed in to tenant $($ctx.TenantId) as $($ctx.Account)" -ForegroundColor Cyan
@@ -86,8 +95,8 @@ function Resolve-Site([string] $Url) {
 if ($Create) {
   $ctx = Connect-Graph @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All')
   $graphSp = Get-MgServicePrincipal -Filter "appId eq '$GraphAppId'"
-  $role = $graphSp.AppRoles | Where-Object { $_.Value -eq 'Sites.Selected' -and $_.AllowedMemberTypes -contains 'Application' }
-  if (-not $role) { throw 'Could not find the Sites.Selected application role on Microsoft Graph.' }
+  $sitesRole = $graphSp.AppRoles | Where-Object { $_.Value -eq 'Sites.Selected' -and $_.AllowedMemberTypes -contains 'Application' }
+  if (-not $sitesRole) { throw 'Could not find the Sites.Selected application role on Microsoft Graph.' }
 
   # Self-signed certificate, 3072-bit RSA, exported as PEM for the container.
   $rsa = [System.Security.Cryptography.RSA]::Create(3072)
@@ -98,12 +107,12 @@ if ($Create) {
 
   if ($PSCmdlet.ShouldProcess("tenant $($ctx.TenantId)", "Create app registration '$AppName' with Sites.Selected")) {
     $app = New-MgApplication -DisplayName $AppName -SignInAudience 'AzureADMyOrg' `
-      -RequiredResourceAccess @(@{ ResourceAppId = $GraphAppId; ResourceAccess = @(@{ Id = $role.Id; Type = 'Role' }) }) `
+      -RequiredResourceAccess @(@{ ResourceAppId = $GraphAppId; ResourceAccess = @(@{ Id = $sitesRole.Id; Type = 'Role' }) }) `
       -KeyCredentials @(@{ Type = 'AsymmetricX509Cert'; Usage = 'Verify'; Key = $cert.RawData; DisplayName = "$AppName $(Get-Date -Format yyyy-MM-dd)" })
     $sp = New-MgServicePrincipal -AppId $app.AppId
     if (-not $SkipConsent) {
       New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -PrincipalId $sp.Id `
-        -ResourceId $graphSp.Id -AppRoleId $role.Id | Out-Null
+        -ResourceId $graphSp.Id -AppRoleId $sitesRole.Id | Out-Null
       Write-Host 'Admin consent granted for Sites.Selected (no site is accessible yet).' -ForegroundColor Green
     } else {
       Write-Host 'Consent skipped: grant it in Entra > App registrations > API permissions.' -ForegroundColor Yellow

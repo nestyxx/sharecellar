@@ -96,6 +96,7 @@ class Archiver:
             (iso(utcnow()), self.mode, trigger),
         )
         status, note = "ok", ""
+        self.audit.event("run_started", f"trigger={trigger}", run_id=self.run_id, mode=self.mode)
         try:
             self._check_kill_switch()
             libs = ensure_libraries(self.cfg, self.db, self.graph)
@@ -120,6 +121,13 @@ class Archiver:
                 (iso(utcnow()), status, self.stats.candidates, self.stats.archived,
                  self.stats.errors, self.stats.skipped, self.stats.bytes_archived,
                  note or "; ".join(self.stats.notes) or None, self.run_id),
+            )  # fmt: skip
+            self.audit.event(
+                "run_finished",
+                f"status={status} candidates={self.stats.candidates} archived={self.stats.archived} "
+                f"skipped={self.stats.skipped} errors={self.stats.errors}"
+                + (f" note={note}" if note else ""),
+                run_id=self.run_id, mode=self.mode,
             )  # fmt: skip
         return int(self.run_id or 0)
 

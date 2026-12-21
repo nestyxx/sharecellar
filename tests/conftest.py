@@ -44,7 +44,11 @@ class Env:
         self.db.set_meta("deletions_confirmed", "1")
 
     def actions(self) -> list[str]:
-        return [r["action"] for r in reversed(self.audit.tail(10_000))]
+        return [
+            r["action"]
+            for r in reversed(self.audit.tail(10_000))
+            if not r["action"].startswith("event:")
+        ]
 
 
 def make_config(tmp: Path, **defaults) -> dict:

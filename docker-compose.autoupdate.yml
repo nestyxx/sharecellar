@@ -1,0 +1,32 @@
+# Optional: automatic updates for ShareCellar (and any container carrying the opt-in label).
+# Watchtower pulls a newer image of labelled containers every night and recreates them with the
+# same settings. Only containers with  com.centurylinklabs.watchtower.enable=true  are touched.
+#
+# Why this is safe enough for an archiver: the image only changes when a release is published
+# (git tag), the persisted state (SQLite) and the journal live on volumes, the first-deletion
+# confirmation stays in the database, and every start is written to the journal
+# (event "service_started" with the version). To pin or roll back, see docs/updates.md.
+#
+# Note: Watchtower needs the Docker socket (root-equivalent on the host). Keep this project off
+# the Internet. 1.7.1 is the last release compatible with Docker < 29; adapt DOCKER_API_VERSION.
+services:
+  watchtower:
+    image: containrrr/watchtower:1.7.1
+    container_name: watchtower
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Paris
+      DOCKER_API_VERSION: "1.43"
+      WATCHTOWER_LABEL_ENABLE: "true"        # opt-in only
+      WATCHTOWER_SCHEDULE: "0 30 3 * * *"     # 03:30 every night (6 fields, seconds first)
+      WATCHTOWER_CLEANUP: "true"              # remove the old image
+      WATCHTOWER_ROLLING_RESTART: "true"
+      # Optional notifications (shoutrrr URL), e.g. ntfy:
+      # WATCHTOWER_NOTIFICATION_URL: "ntfy://user:password@ntfy.example.lan/docker-updates"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

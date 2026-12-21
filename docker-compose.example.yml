@@ -1,14 +1,14 @@
-# Copy to docker-compose.yml (Synology: Container Manager > Project > Create) and adapt the
-# three host paths. See docs/synology.md.
+# ShareCellar — portable compose file. Copy to docker-compose.yml and adapt the host paths
+# (Synology: Container Manager > Project > Create, or Dockge). See docs/synology.md.
 services:
   sharecellar:
-    image: ghcr.io/nestyxx/sharecellar:latest   # pin a version tag in production
+    image: ghcr.io/nestyxx/sharecellar:latest   # or pin a version, e.g. :0.1.0 (see docs/updates.md)
     container_name: sharecellar
     restart: unless-stopped
     # Run as the owner of the shared folders. On DSM: `id <your-service-user>` over SSH.
     user: "1026:100"
     ports:
-      - "8080:8080"            # web UI, LAN only. Do NOT expose it to the Internet.
+      - "192.168.1.10:8080:8080"   # web UI on the NAS LAN address only. NEVER expose it to the Internet.
     environment:
       TZ: Europe/Paris
       # Safety net while testing: forces dry-run whatever config.yaml says. Remove to go live.
@@ -16,8 +16,13 @@ services:
       # If auth.type is "secret": SHARECELLAR_CLIENT_SECRET: "..." (prefer a secret *file*).
     volumes:
       - /volume1/docker/sharecellar/config:/config:ro   # config.yaml, cert.pem, key.pem
-      - /volume1/docker/sharecellar/data:/data          # SQLite state + permanent audit journal
-      - /volume1/Archives/SharePoint:/archive           # the "cellar" (cold storage)
+      - /volume1/docker/sharecellar/data:/data          # SQLite state, session key, reports
+      - /volume1/archives:/archive                      # the "cellar": archived files + the permanent journal
+    labels:
+      # Automatic updates, opt-in: picked up by docker-compose.autoupdate.yml (Watchtower).
+      com.centurylinklabs.watchtower.enable: "true"
+      # Version notifications (Diun), if you run it.
+      diun.enable: "true"
     read_only: true
     tmpfs:
       - /tmp

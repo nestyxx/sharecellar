@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 import yaml
@@ -144,3 +145,12 @@ def test_certificate_auth_builds_credential_without_network(tmp_path):
     data["auth"]["cert_path"] = str(tmp_path / "missing.pem")
     with pytest.raises(ConfigError, match="file not found"):
         TokenProvider(AppConfig.model_validate(data))
+
+
+def test_journal_lives_next_to_the_archive_by_default(tmp_path):
+    from sharecellar.config import load_config
+
+    cfg = load_config(Path(__file__).parent.parent / "config.example.yaml")
+    assert cfg.journal_path.replace("\\", "/").endswith("/archive/_ShareCellar/journal")
+    cfg.journal_dir = str(tmp_path / "elsewhere")
+    assert cfg.journal_path == str(tmp_path / "elsewhere")

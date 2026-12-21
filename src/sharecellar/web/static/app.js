@@ -30,6 +30,9 @@ const I18N = {
     confirmed: "Suppressions autorisées", not_confirmed: "Suppressions non autorisées", revoke: "Révoquer l'autorisation",
     deletions_blocked: "La configuration n'autorise pas les suppressions (mode « live » et safety.allow_deletions requis).",
     failed: "en échec", retry: "Réessayer", none: "Aucun résultat", loading: "Chargement…", error: "Erreur",
+    download_log: "Télécharger le journal", journal_where: "Le journal est conservé avec l'archive et n'est jamais tourné ni purgé.",
+    theme_dark: "Thème sombre", theme_light: "Thème clair", events: "Événements", all_actions: "Tout", file_actions: "Actions sur fichiers",
+    tagline: "Archivage SharePoint → NAS",
     folder_empty: "Dossier vide", old_files: "anciens", language: "Langue", change_pw: "Mot de passe", current_pw: "Mot de passe actuel",
     new_pw: "Nouveau mot de passe", saved: "Enregistré", action: "Action", result: "Résultat", when: "Date", run: "Passage",
     candidates: "Candidats", archived: "Archivés", errors: "Erreurs", skipped: "Ignorés", sync_started: "Traitement lancé.",
@@ -62,6 +65,9 @@ const I18N = {
     confirmed: "Deletions authorized", not_confirmed: "Deletions not authorized", revoke: "Revoke authorization",
     deletions_blocked: "The configuration does not allow deletions (mode 'live' and safety.allow_deletions are required).",
     failed: "failed", retry: "Retry", none: "No result", loading: "Loading…", error: "Error",
+    download_log: "Download the log", journal_where: "The journal is stored with the archive and is never rotated or purged.",
+    theme_dark: "Dark theme", theme_light: "Light theme", events: "Events", all_actions: "Everything", file_actions: "File actions",
+    tagline: "SharePoint → NAS archiving",
     folder_empty: "Empty folder", old_files: "old", language: "Language", change_pw: "Password", current_pw: "Current password",
     new_pw: "New password", saved: "Saved", action: "Action", result: "Result", when: "When", run: "Run",
     candidates: "Candidates", archived: "Archived", errors: "Errors", skipped: "Skipped", sync_started: "Task started.",
@@ -74,6 +80,21 @@ let SESSION = null;
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
 
 // ---------------------------------------------------------------- helpers
+const ic = (name, cls) => h("span", { class: "ms " + (cls || ""), "aria-hidden": "true" }, name);
+const THEMES = ["light", "dark"];
+function applyTheme(th) { document.documentElement.dataset.theme = th; localStorage.setItem("sc_theme", th); }
+applyTheme(localStorage.getItem("sc_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+const LOGO = () => {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 32 32"); svg.setAttribute("aria-hidden", "true");
+  for (const [tag, a] of [["rect", { x: 3, y: 4, width: 26, height: 7, rx: 2 }], ["rect", { x: 3, y: 13, width: 26, height: 7, rx: 2 }],
+    ["rect", { x: 3, y: 22, width: 26, height: 7, rx: 2 }], ["circle", { cx: 8, cy: 7.5, r: 1.2 }], ["circle", { cx: 8, cy: 16.5, r: 1.2 }], ["circle", { cx: 8, cy: 25.5, r: 1.2 }]]) {
+    const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
+    e.setAttribute("fill", tag === "circle" ? "currentColor" : "none"); if (tag === "rect") { e.setAttribute("stroke", "currentColor"); e.setAttribute("stroke-width", "1.8"); }
+    svg.append(e);
+  }
+  svg.style.color = "var(--brand)"; return svg;
+};
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -130,7 +151,7 @@ function dialog(title, bodyNodes, buttons) {
     const form = h("form", { method: "dialog" },
       h("h2", { id: "dlg-title" }, title), ...bodyNodes,
       h("div", { class: "row", style: null },
-        buttons.map((b) => h("button", { type: "button", class: b.primary ? "primary" : "", onclick: () => { dlg.close(b.value); } }, b.label))));
+        buttons.map((b) => h("button", { type: "button", class: b.primary ? "primary" : "", onclick: () => { dlg.close(b.value); } }, ic(b.primary ? "check" : "close", "sm"), b.label))));
     form.addEventListener("submit", (e) => { e.preventDefault(); const p = buttons.find((b) => b.primary); if (p) dlg.close(p.value); });
     dlg.append(form);
     dlg.addEventListener("close", () => { const v = dlg.returnValue; dlg.remove(); resolve(v); });
@@ -150,23 +171,25 @@ async function promptDialog(title, label, value = "", type = "text") {
 
 // ----------------------------------------------------------------- shell
 const ROUTES = ["overview", "explorer", "catalog", "journal", "rules", "plan"];
+const ROUTE_ICON = { overview: "dashboard", explorer: "folder_open", catalog: "archive", journal: "history", rules: "push_pin", plan: "fact_check" };
 const route = () => (location.hash.replace("#/", "") || "overview").split("?")[0];
 
 function shell(content) {
   const cur = route();
   const root = document.getElementById("app");
-  root.replaceChildren(
-    h("header", { class: "top" },
-      h("h1", {}, "ShareCellar"),
-      h("nav", { "aria-label": "Main" }, ROUTES.map((r) => h("a", { href: "#/" + r, "aria-current": r === cur ? "page" : null }, t(r)))),
-      h("div", { class: "row" },
-        h("span", { class: "mode " + SESSION.mode, title: t("mode") }, SESSION.mode.toUpperCase()),
-        h("label", { class: "muted", for: "lang", style: null }, t("language")),
-        (() => { const s = h("select", { id: "lang", onchange: (e) => { LANG = e.target.value; localStorage.setItem("sc_lang", LANG); render(); } },
-          h("option", { value: "fr", selected: LANG === "fr" }, "FR"), h("option", { value: "en", selected: LANG === "en" }, "EN")); return s; })(),
-        h("button", { onclick: safe(changePassword) }, SESSION.user),
-        h("button", { onclick: safe(async () => { await api("/logout", { method: "POST" }); SESSION = null; await boot(); }) }, t("logout")))),
-    h("main", { id: "main", tabindex: "-1" }, content));
+  const dark = document.documentElement.dataset.theme === "dark";
+  root.replaceChildren(h("div", { class: "layout" },
+    h("aside", { id: "sidebar" },
+      h("div", { class: "brand" }, LOGO(), h("div", {}, h("b", {}, "ShareCellar"), h("small", {}, t("tagline") + " · v" + SESSION.version))),
+      h("nav", { "aria-label": "Main" }, ROUTES.map((r) => h("a", { class: "sidebar-link", href: "#/" + r, "aria-current": r === cur ? "page" : null }, ic(ROUTE_ICON[r]), t(r)))),
+      h("div", { class: "sidebar-foot" },
+        h("div", { class: "row", style: null }, h("span", { class: "mode " + SESSION.mode, title: t("mode") }, SESSION.mode.toUpperCase())),
+        h("button", { class: "sidebar-link", onclick: () => { applyTheme(dark ? "light" : "dark"); render(); } }, ic(dark ? "light_mode" : "dark_mode"), dark ? t("theme_light") : t("theme_dark")),
+        (() => { const s2 = h("select", { id: "lang", "aria-label": t("language"), onchange: (e) => { LANG = e.target.value; localStorage.setItem("sc_lang", LANG); render(); } },
+          h("option", { value: "fr", selected: LANG === "fr" }, "Français"), h("option", { value: "en", selected: LANG === "en" }, "English")); return s2; })(),
+        h("button", { class: "sidebar-link", onclick: safe(changePassword), title: t("change_pw") }, ic("key"), h("span", {}, SESSION.user)),
+        h("button", { class: "sidebar-link", onclick: safe(async () => { await api("/logout", { method: "POST" }); SESSION = null; await boot(); }) }, ic("logout"), t("logout")))),
+    h("main", { id: "main", tabindex: "-1" }, content)));
   document.documentElement.lang = LANG;
 }
 
@@ -193,13 +216,14 @@ function loginView(setupRequired) {
       SESSION = await api("/session", { quiet: true }); void r; render();
     } catch (ex) { err.textContent = ex.message; }
   } },
+    h("div", { class: "brand" }, LOGO(), h("div", {}, h("b", {}, "ShareCellar"), h("small", {}, t("tagline")))),
     h("h2", {}, setupRequired ? t("setup") : t("login")),
     setupRequired ? h("p", { class: "muted" }, t("setup_help")) : null,
     setupRequired ? [h("label", { for: "tok" }, t("token")), tok] : null,
     h("label", { for: "u" }, t("username")), u,
     h("label", { for: "p" }, t("password") + (setupRequired ? " (" + t("pw_min") + ")" : "")), p,
-    h("p", {}, h("button", { class: "primary", type: "submit" }, setupRequired ? t("create") : t("signin"))), err);
-  document.getElementById("app").replaceChildren(h("main", { id: "main" }, form));
+    h("p", {}, h("button", { class: "primary", type: "submit" }, ic("login"), setupRequired ? t("create") : t("signin"))), err);
+  document.getElementById("app").replaceChildren(h("div", { class: "login-wrap" }, h("main", { id: "main" }, form)));
   u.focus();
 }
 
@@ -220,9 +244,9 @@ async function viewOverview() {
       h("div", { class: "card" }, h("div", { class: "muted" }, t("saving")), h("div", { class: "big" }, "$" + o.monthly_saving_usd.toFixed(2))),
       h("div", { class: "card" }, h("div", { class: "muted" }, t("next_run")), h("div", { class: "big" }, o.next_run ? fmtDateTime(o.next_run) : "—"), h("div", { class: "muted" }, "cron " + o.schedule))),
     h("div", { class: "row", style: null },
-      h("button", { class: "primary", disabled: o.running, onclick: safe(async () => { await api("/run", { method: "POST" }); toast(t("sync_started")); setTimeout(render, 1500); }) }, t("run_now")),
-      h("button", { disabled: o.running, onclick: safe(async () => { await api("/sync", { method: "POST" }); toast(t("sync_started")); setTimeout(render, 1500); }) }, t("sync")),
-      h("button", { class: o.kill_switch ? "" : "danger", onclick: safe(async () => { await api("/kill", { method: "POST", body: { on: !o.kill_switch } }); render(); }) }, o.kill_switch ? t("kill_off") : t("kill_on")),
+      h("button", { class: "primary", disabled: o.running, onclick: safe(async () => { await api("/run", { method: "POST" }); toast(t("sync_started")); setTimeout(render, 1500); }) }, ic("play_arrow"), t("run_now")),
+      h("button", { disabled: o.running, onclick: safe(async () => { await api("/sync", { method: "POST" }); toast(t("sync_started")); setTimeout(render, 1500); }) }, ic("sync"), t("sync")),
+      h("button", { class: o.kill_switch ? "" : "danger", onclick: safe(async () => { await api("/kill", { method: "POST", body: { on: !o.kill_switch } }); render(); }) }, ic(o.kill_switch ? "play_circle" : "stop_circle"), o.kill_switch ? t("kill_off") : t("kill_on")),
       o.running ? h("span", { class: "muted" }, t("running")) : null),
     o.failed ? h("p", { class: "b-bad" }, o.failed + " " + t("failed")) : null,
     h("h3", {}, t("libraries")),
@@ -260,7 +284,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(
 async function viewExplorer() {
   const ov = await api("/overview");
   if (!ov.libraries.length) { shell([h("h2", {}, t("explorer")), h("p", { class: "muted" }, t("explorer_empty")),
-    h("button", { class: "primary", onclick: safe(async () => { await api("/sync", { method: "POST" }); toast(t("sync_started")); }) }, t("sync"))]); return; }
+    h("button", { class: "primary", onclick: safe(async () => { await api("/sync", { method: "POST" }); toast(t("sync_started")); }) }, ic("sync"), t("sync"))]); return; }
   const libId = Number(sessionStorage.getItem("sc_lib")) || ov.libraries[0].id;
   const sel = h("select", { id: "lib", onchange: (e) => { sessionStorage.setItem("sc_lib", e.target.value); render(); } },
     ov.libraries.map((l) => h("option", { value: l.id, selected: l.id === libId }, l.name + " — " + l.site.split("/").slice(-1)[0])));
@@ -299,7 +323,7 @@ function treeNode(libId, it) {
       childUl.hidden = open; if (!open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl); } }, it.folder ? "▸" : "");
   const extra = it.folder && it.old_files ? h("span", { class: "muted" }, " (" + it.old_files + " " + t("old_files") + ", " + fmtSize(it.old_bytes) + ")") : null;
   const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, it.retention_rule) : null;
-  const menuBtn = h("button", { "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); openMenu(e.currentTarget.getBoundingClientRect().left - 200, e.currentTarget.getBoundingClientRect().bottom, libId, it, li); } }, "⋯");
+  const menuBtn = h("button", { "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); openMenu(e.currentTarget.getBoundingClientRect().left - 200, e.currentTarget.getBoundingClientRect().bottom, libId, it, li); } }, ic("more_horiz"));
   const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, li); } },
     h("span", { class: "name" }, twisty, it.folder ? "📁 " : "📄 ", h("span", {}, it.name), extra, rule),
     h("span", { class: "muted" }, fmtDate(it.modified)), h("span", { class: "num" }, it.folder ? fmtSize(it.bytes) : fmtSize(it.size)),
@@ -348,7 +372,7 @@ async function viewCatalog() {
       }) }, t("restore"));
     }
     if (r.state === "failed") {
-      return h("button", { onclick: safe(async () => { await api("/catalog/" + r.id + "/retry", { method: "POST" }); load(); }) }, t("retry"));
+      return h("button", { onclick: safe(async () => { await api("/catalog/" + r.id + "/retry", { method: "POST" }); load(); }) }, ic("refresh", "sm"), t("retry"));
     }
     return null;
   };
@@ -377,18 +401,20 @@ async function viewCatalog() {
 // --------------------------------------------------------------- journal
 async function viewJournal() {
   const q = h("input", { id: "jq", type: "search", placeholder: t("search") });
-  const act = h("select", { id: "ja", "aria-label": t("action") }, ["", "detected", "copied", "verified", "deleted", "stub_created", "restored", "skipped", "error"].map((s) => h("option", { value: s }, s || t("all"))));
+  const act = h("select", { id: "ja", "aria-label": t("action") }, [["", t("all_actions")], ["event", t("events")], ["detected", "detected"], ["copied", "copied"], ["verified", "verified"], ["deleted", "deleted"], ["stub_created", "stub_created"], ["restored", "restored"], ["skipped", "skipped"], ["error", "error"]].map(([v, l]) => h("option", { value: v }, l)));
   const out = h("div", {});
   const load = safe(async () => {
     const rows = await api("/journal?limit=300&action=" + act.value + "&q=" + encodeURIComponent(q.value));
     out.replaceChildren(rows.length ? h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, [t("when"), t("run"), t("action"), t("path"), t("size"), "ms"].map((c) => h("th", {}, c)))),
-      h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, fmtDateTime(r.ts)), h("td", {}, r.run ?? ""), h("td", {}, h("span", { class: "badge " + (r.action === "error" ? "b-bad" : r.action.startsWith("skipped") ? "b-archivable" : "b-ok") }, r.action)),
+      h("tbody", {}, rows.map((r) => h("tr", { class: r.action.startsWith("event:") ? "is-event" : "" }, h("td", {}, fmtDateTime(r.ts)), h("td", {}, r.run ?? ""), h("td", {}, h("span", { class: "badge " + (r.action === "error" || r.action === "event:login_failed" ? "b-bad" : r.action.startsWith("skipped") ? "b-archivable" : r.action.startsWith("event:") ? "b-archived" : "b-ok") }, r.action.replace("event:", ""))),
         h("td", {}, h("div", {}, [r.library, r.path].filter(Boolean).join(" / ")), r.detail ? h("div", { class: "muted" }, r.detail) : null), h("td", { class: "num" }, r.size != null ? fmtSize(r.size) : ""), h("td", { class: "num" }, r.duration_ms ?? ""))))))
       : h("p", { class: "muted" }, t("none")));
   });
   q.addEventListener("input", () => { clearTimeout(q._t); q._t = setTimeout(load, 250); }); act.addEventListener("change", load);
-  shell([h("h2", {}, t("journal")), h("div", { class: "row" }, q, act,
-    h("button", { onclick: safe(async () => { const v = await api("/journal/verify"); toast(v.message + " (" + v.lines + ")", !v.ok); }) }, t("verify"))), out]);
+  shell([h("h2", {}, t("journal")), h("p", { class: "muted" }, t("journal_where")), h("div", { class: "row" }, q, act,
+    h("a", { class: "btn", href: "/api/journal/download?format=log", download: "sharecellar-journal.log" }, ic("download"), t("download_log") + " (.log)"),
+    h("a", { class: "btn", href: "/api/journal/download?format=jsonl", download: "sharecellar-journal.jsonl" }, ic("download"), ".jsonl"),
+    h("button", { onclick: safe(async () => { const v = await api("/journal/verify"); toast(v.message + " (" + v.lines + ")", !v.ok); }) }, ic("verified_user"), t("verify"))), out]);
   load();
 }
 
@@ -396,10 +422,10 @@ async function viewJournal() {
 async function viewRules() {
   const rules = await api("/rules");
   shell([h("h2", {}, t("rules")),
-    h("p", {}, h("button", { onclick: safe(async () => { const y = await api("/rules/export"); const a = h("a", { href: URL.createObjectURL(new Blob([y], { type: "text/yaml" })), download: "sharecellar-rules.yaml" }); document.body.append(a); a.click(); a.remove(); }) }, t("export_yaml"))),
+    h("p", {}, h("button", { onclick: safe(async () => { const y = await api("/rules/export"); const a = h("a", { href: URL.createObjectURL(new Blob([y], { type: "text/yaml" })), download: "sharecellar-rules.yaml" }); document.body.append(a); a.click(); a.remove(); }) }, ic("download"), t("export_yaml"))),
     rules.length ? h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, [t("library"), t("path"), t("rule_kind"), t("note"), ""].map((c) => h("th", {}, c)))),
       h("tbody", {}, rules.map((r) => h("tr", {}, h("td", {}, r.library), h("td", {}, "/" + r.path), h("td", {}, r.kind === "never" ? t("never") : t("retention") + " " + r.value), h("td", {}, (r.note || "") + (r.created_by ? " (" + r.created_by + ")" : "")),
-        h("td", {}, h("button", { class: "danger", onclick: safe(async () => { await api("/rules/" + r.id, { method: "DELETE" }); render(); }) }, t("delete")))))))) : h("p", { class: "muted" }, t("none"))]);
+        h("td", {}, h("button", { class: "danger", onclick: safe(async () => { await api("/rules/" + r.id, { method: "DELETE" }); render(); }) }, ic("delete", "sm"), t("delete")))))))) : h("p", { class: "muted" }, t("none"))]);
 }
 
 // ------------------------------------------------------------------ plan
@@ -415,7 +441,7 @@ async function viewPlan() {
     h("div", { class: "banner" }, h("strong", {}, p.count + " " + t("plan_count")), " — " + p.human + " — id " , h("code", {}, p.plan_id)),
     !p.deletions_allowed ? h("div", { class: "banner warn" }, t("deletions_blocked")) : null,
     h("div", { class: "row" }, confirmBtn,
-      p.confirmed ? [h("span", { class: "badge b-ok" }, t("confirmed")), h("button", { onclick: safe(async () => { await api("/revoke-deletions", { method: "POST" }); render(); }) }, t("revoke"))] : h("span", { class: "badge b-archivable" }, t("not_confirmed"))),
+      p.confirmed ? [h("span", { class: "badge b-ok" }, t("confirmed")), h("button", { onclick: safe(async () => { await api("/revoke-deletions", { method: "POST" }); render(); }) }, ic("lock"), t("revoke"))] : h("span", { class: "badge b-archivable" }, t("not_confirmed"))),
     skipped.length ? [h("h3", {}, t("plan_skipped")), h("ul", {}, skipped)] : null, h("h3", {}, t("plan_title")), rows]);
 }
 

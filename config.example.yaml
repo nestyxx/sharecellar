@@ -11,9 +11,13 @@ auth:
   # type: secret
   # client_secret_file: /config/client_secret.txt   # or: client_secret_env: SHARECELLAR_CLIENT_SECRET
 
+# The permanent journal (audit.log = readable, audit.jsonl = tamper-evident) is written to
+# <destination.root>/_ShareCellar/journal/ so it is kept and backed up with the archive.
+# Override with:  journal_dir: /somewhere/else
+
 destination:
   root: /archive                     # mounted NAS folder (the "cellar")
-  unc_prefix: '\\NAS\Archives\SharePoint'   # what shortcuts point to (no drive letters)
+  unc_prefix: '\\NAS\archives'      # what shortcuts point to, as seen by users (no drive letters)
   max_path_length: 240               # keeps UNC paths usable in Windows Explorer
 
 defaults:

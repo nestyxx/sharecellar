@@ -364,6 +364,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if not cfg.sites:
         _p("Warning: no site configured; the UI will be empty.")
     svc.start_background()
+    forced = " (forced by SHARECELLAR_FORCE_DRY_RUN)" if os.environ.get("SHARECELLAR_FORCE_DRY_RUN") else ""
+    svc.audit.event(
+        "service_started",
+        f"version {__version__}, mode {cfg.effective_mode}{forced}, deletions_allowed={cfg.deletions_allowed}, "
+        f"schedule '{cfg.defaults.schedule}'",
+        mode=cfg.effective_mode,
+    )
     _p(
         f"ShareCellar {__version__} — mode {cfg.effective_mode.upper()} — schedule '{cfg.defaults.schedule}'"
     )

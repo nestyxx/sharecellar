@@ -51,7 +51,7 @@ class Service:
         self.cfg = cfg
         data = Path(cfg.data_dir)
         self.db = db or Database(data / "state.db")
-        self.audit = audit or AuditLog(data / "audit")
+        self.audit = audit or AuditLog(cfg.journal_path)
         self._graph_factory = graph_factory
         self._graph: GraphAPI | None = None
         self.run_lock = threading.Lock()
@@ -124,9 +124,13 @@ class Service:
         self.db.set_meta("deletions_confirmed", "1")
         self.db.set_meta("deletions_confirmed_plan", plan_id)
         self.db.set_meta("deletions_confirmed_by", who)
+        self.audit.event(
+            "deletions_confirmed", f"plan {plan_id}", actor=who, mode=self.cfg.effective_mode
+        )
 
-    def revoke_deletions(self) -> None:
+    def revoke_deletions(self, who: str = "system") -> None:
         self.db.set_meta("deletions_confirmed", "0")
+        self.audit.event("deletions_revoked", actor=who, mode=self.cfg.effective_mode)
 
     @property
     def deletions_confirmed(self) -> bool:

@@ -164,3 +164,36 @@ def test_static_assets_and_security_headers(web):
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/..%2f..%2fconfig.py").status_code == 404
     assert client.get("/healthz").json()["status"] == "ok"
+
+
+def test_journal_records_events(tmp_path):
+    """Logins, rules and emergency stop must all leave a line in the permanent journal."""
+    from sharecellar.auditlog import AuditLog
+
+    log = AuditLog(tmp_path / "journal")
+    log.event("rule_set", "pinned /Compta", actor="alice")
+    log.event("login_failed", "user='bob' from 10.0.0.9")
+    rows = log.tail(10)
+    assert [r["action"] for r in rows] == ["event:login_failed", "event:rule_set"]
+    assert rows[1]["detail"] == "[alice] pinned /Compta"
+    assert "event:rule_set" in (tmp_path / "journal" / "audit.log").read_text(encoding="utf-8")
+    assert log.verify()[0]
+
+
+def test_static_fonts_served_but_not_traversal(web):
+    client, _svc, _token, _env = web
+    assert client.get("/static/fonts/inter-latin.woff2").status_code == 200
+    assert client.get("/static/style.css").status_code == 200
+    assert client.get("/static/../app.py").status_code == 404
+    assert client.get("/static/fonts/LICENSES.md").status_code == 404  # only known asset types
+
+
+def test_journal_download_requires_login_and_returns_the_log(web):
+    client, svc, token, _env = web
+    assert client.get("/api/journal/download").status_code == 401
+    _login(client, svc, token)
+    svc.audit.event("run_started", "test", run_id=1)
+    r = client.get("/api/journal/download?format=log")
+    assert r.status_code == 200 and "run_started" in r.text
+    assert client.get("/api/journal/download?format=jsonl").text.strip().startswith("{")
+    assert client.get("/api/journal/download?format=exe").status_code == 422

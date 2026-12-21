@@ -64,6 +64,9 @@ class KillBody(BaseModel):
     on: bool
 
 
+STATIC_TYPES = {".js", ".css", ".svg", ".woff2", ".html", ".png", ".ico"}
+
+
 def create_app(svc: Service) -> FastAPI:
     cfg = svc.cfg
     app = FastAPI(title="ShareCellar", version=__version__, docs_url=None, redoc_url=None,
@@ -138,6 +141,7 @@ def create_app(svc: Service) -> FastAPI:
                        (body.username.strip(), pw, "admin", iso(utcnow())))  # fmt: skip
         setup_token["value"] = None
         csrf = set_cookie(response, body.username.strip())
+        svc.audit.event("user_created", "first administrator (setup)", actor=body.username.strip())
         return {"ok": True, "csrf": csrf}
 
     @app.post("/api/login")
@@ -151,9 +155,11 @@ def create_app(svc: Service) -> FastAPI:
         stored = row["pw_hash"] if row else "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAA"
         if not (verify_password(body.password, stored) and row):
             throttle.fail(ip, body.username)
+            svc.audit.event("login_failed", f"user={body.username[:40]!r} from {ip}")
             raise HTTPException(401, "invalid username or password")
         throttle.ok(ip, body.username)
         svc.db.execute("UPDATE users SET last_login=? WHERE username=?", (iso(utcnow()), row["username"]))  # fmt: skip
+        svc.audit.event("login", f"from {ip}", actor=row["username"])
         return {"ok": True, "csrf": set_cookie(response, row["username"])}
 
     @app.post("/api/logout")
@@ -261,11 +267,23 @@ def create_app(svc: Service) -> FastAPI:
             "value=excluded.value, note=excluded.note",
             (body.library_id, path, body.kind, body.value, body.note, user["u"], iso(utcnow())),
         )
+        svc.audit.event(
+            "rule_set",
+            f"{body.kind}={body.value or ''} on library {body.library_id} /{path}",
+            actor=user["u"],
+        )
         return {"ok": True}
 
     @app.delete("/api/rules/{rule_id}")
-    def delete_rule(rule_id: int, _: dict = Depends(session)) -> dict[str, bool]:
+    def delete_rule(rule_id: int, user: dict = Depends(session)) -> dict[str, bool]:
+        old = svc.db.one("SELECT * FROM rules WHERE id=?", (rule_id,))
         svc.db.execute("DELETE FROM rules WHERE id=?", (rule_id,))
+        if old:
+            svc.audit.event(
+                "rule_removed",
+                f"{old['kind']} on library {old['library_id']} /{old['path']}",
+                actor=user["u"],
+            )
         return {"ok": True}
 
     @app.get("/api/rules/export")
@@ -312,6 +330,7 @@ def create_app(svc: Service) -> FastAPI:
         row = svc.db.one("SELECT state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] not in ("archived", "deleted"):
             raise HTTPException(409, "only archived files can be restored")
+        svc.audit.event("restore_requested", f"catalog #{cid}", actor=user["u"])
         return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
 
     @app.post("/api/catalog/{cid}/retry")
@@ -323,12 +342,30 @@ def create_app(svc: Service) -> FastAPI:
     @app.post("/api/items/archive")
     def archive_now(body: ArchiveBody, user: dict = Depends(session)) -> dict[str, Any]:
         jobs = [svc.queue_job("archive", item_id=i, who=user["u"]) for i in body.item_ids]
+        svc.audit.event(
+            "archive_requested",
+            f"{len(body.item_ids)} item(s)",
+            actor=user["u"],
+            mode=cfg.effective_mode,
+        )
         return {"jobs": jobs, "dry_run": cfg.effective_mode == "dry-run"}
 
     # ----------------------------------------------------------------- journal
     @app.get("/api/journal")
     def journal(limit: int = 200, action: str = "", q: str = "", _: dict = Depends(session)) -> list[dict[str, Any]]:  # fmt: skip
         return svc.audit.tail(max(1, min(limit, 2000)), action=action or None, query=q or None)
+
+    @app.get("/api/journal/download")
+    def journal_download(format: str = "log", _: dict = Depends(session)) -> FileResponse:  # noqa: A002
+        """The whole permanent journal as a file (human-readable .log or machine-readable .jsonl)."""
+        if format not in ("log", "jsonl"):
+            raise HTTPException(422, "format must be 'log' or 'jsonl'")
+        f = svc.audit.text if format == "log" else svc.audit.jsonl
+        if not f.exists():
+            raise HTTPException(404, "the journal is still empty")
+        return FileResponse(
+            f, media_type="text/plain; charset=utf-8", filename=f"sharecellar-journal.{format}"
+        )
 
     @app.get("/api/journal/verify")
     def journal_verify(_: dict = Depends(session)) -> dict[str, Any]:
@@ -389,18 +426,19 @@ def create_app(svc: Service) -> FastAPI:
         return {"ok": True}
 
     @app.post("/api/revoke-deletions")
-    def revoke(_: dict = Depends(session)) -> dict[str, bool]:
-        svc.revoke_deletions()
+    def revoke(user: dict = Depends(session)) -> dict[str, bool]:
+        svc.revoke_deletions(user["u"])
         return {"ok": True}
 
     @app.post("/api/kill")
-    def kill(body: KillBody, _: dict = Depends(session)) -> dict[str, bool]:
+    def kill(body: KillBody, user: dict = Depends(session)) -> dict[str, bool]:
         p = Path(cfg.safety.kill_switch_file)
         if body.on:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(f"stopped from the web UI at {iso(utcnow())}\n")
         else:
             p.unlink(missing_ok=True)
+        svc.audit.event("emergency_stop" if body.on else "emergency_stop_lifted", actor=user["u"])
         return {"ok": True}
 
     @app.post("/api/password")
@@ -413,6 +451,7 @@ def create_app(svc: Service) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         svc.db.execute("UPDATE users SET pw_hash=? WHERE username=?", (new, user["u"]))
+        svc.audit.event("password_changed", actor=user["u"])
         return {"ok": True}
 
     # -------------------------------------------------------------- static SPA
@@ -420,12 +459,16 @@ def create_app(svc: Service) -> FastAPI:
     def index() -> FileResponse:
         return FileResponse(STATIC / "index.html")
 
-    @app.get("/static/{name}", include_in_schema=False)
+    @app.get("/static/{name:path}", include_in_schema=False)
     def static(name: str) -> FileResponse:
+        root = STATIC.resolve()
         p = (STATIC / name).resolve()
-        if p.parent != STATIC.resolve() or not p.is_file():
+        if root not in p.parents or not p.is_file() or p.suffix not in STATIC_TYPES:
             raise HTTPException(404)
-        return FileResponse(p)
+        resp = FileResponse(p)
+        if p.suffix == ".woff2":
+            resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+        return resp
 
     @app.get("/healthz", include_in_schema=False)
     def health() -> dict[str, str]:
