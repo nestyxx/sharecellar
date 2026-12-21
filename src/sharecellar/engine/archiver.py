@@ -475,6 +475,9 @@ class Archiver:
         n = normalize(raw, lib.drive_id, self.cfg.stub.suffix)
         if n["etag"] != row["etag"] or n["quickxor"] != row["quickxor"]:
             return self._abort_modified(cid, lib, row)
+        if n["checked_out"]:  # someone is editing it right now: never delete under their hands
+            self._remove_copy(row)
+            raise Skip("checked_out", "checked out just before deletion; SharePoint copy kept")
         # Final guard, in the class that actually performs the delete.
         if not self.cfg.deletions_allowed or getattr(self.graph, "read_only", True):
             raise StopRun("deletions are not enabled")
@@ -494,10 +497,13 @@ class Archiver:
                     row["modified"], row["rule"], detail=f"method={self.cfg.safety.deletion_method}",
                     t0=t0)  # fmt: skip
 
-    def _abort_modified(self, cid: int, lib: Library, row: Any) -> None:
+    def _remove_copy(self, row: Any) -> None:
         for rel in (row["dest_rel_path"], row["sidecar_rel_path"]):
             if rel:
                 (self.root / rel).unlink(missing_ok=True)
+
+    def _abort_modified(self, cid: int, lib: Library, row: Any) -> None:
+        self._remove_copy(row)
         raise Skip("modified_during_archive", "file changed after the copy; SharePoint copy kept")
 
     # ---- step 5: shortcut -----------------------------------------------------------

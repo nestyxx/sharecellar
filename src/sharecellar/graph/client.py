@@ -194,8 +194,22 @@ class GraphClient:
             url = nxt
 
     def get_item(self, drive_id: str, item_id: str) -> dict[str, Any] | None:
+        """The item, including its checked-out state.
+
+        Graph does not return the ``publication`` facet unless it is selected explicitly (verified
+        on a real tenant: neither delta nor a plain GET carry it), and selecting it restricts the
+        other fields, so it is read with a second, tiny request and merged in.
+        """
+        url = f"/drives/{drive_id}/items/{item_id}"
         try:
-            return self._json("GET", f"/drives/{drive_id}/items/{item_id}")
+            item = self._json("GET", url)
+            if "folder" not in item and "publication" not in item:
+                pub = self._json("GET", url, params={"$select": "id,publication"}).get(
+                    "publication"
+                )
+                if pub:
+                    item["publication"] = pub
+            return item
         except GraphNotFound:
             return None
 

@@ -1,6 +1,6 @@
 """ShareCellar — archive old SharePoint files to a NAS."""
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 # Decoration recommended by Microsoft for throttling friendliness:
 # ISV|<Company>|<App>/<version>

@@ -324,3 +324,22 @@ def test_path_collision_gets_unique_name(env: Env):
     env.archiver("live").run()
     files = sorted(p.name for p in Path(env.cfg.destination.root).rglob("a_b*") if not p.name.endswith(".json"))  # fmt: skip
     assert len(files) == 2 and files[0] != files[1]
+
+
+def test_a_file_checked_out_between_copy_and_delete_is_never_deleted(env: Env):
+    env.archiver("copy").run()  # verified copies on the NAS, SharePoint untouched
+    assert _catalog(env, OLD)["state"] == "stored"
+    # flip the flag directly: a real check-out may or may not change the ETag, the guard must hold
+    env.graph.node(env.drive, OLD).checked_out = True
+    env.confirm_deletions()
+    env.archiver("live").run()
+    assert env.graph.exists(env.drive, OLD)  # still in SharePoint, untouched
+    assert _catalog(env, OLD)["state"] == "skipped"
+    assert "skipped:checked_out" in env.actions()
+    assert not _archive_file_exists(env, OLD)
+    assert env.graph.exists(env.drive, OLDER) is False  # the other file went through normally
+
+
+def _archive_file_exists(env: Env, path: str) -> bool:
+    rel = _catalog(env, path)["dest_rel_path"]
+    return (Path(env.cfg.destination.root) / rel).exists()

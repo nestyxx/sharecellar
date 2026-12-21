@@ -119,3 +119,29 @@ def test_delta_pagination_and_link():
     out = list(c.delta_pages("d", None))
     assert [len(p) for p, _ in out] == [1, 1]
     assert out[0][1] is None and out[1][1].endswith("token=T")
+
+
+def test_get_item_adds_the_checked_out_state_that_graph_only_returns_when_selected():
+    calls = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        calls.append(dict(r.url.params))
+        if r.url.params.get("$select"):
+            return httpx.Response(200, json={"id": "i", "publication": {"level": "checkout"}})
+        return httpx.Response(200, json={"id": "i", "name": "a.docx", "file": {}})
+
+    c, _ = client(handler)
+    item = c.get_item("d", "i")
+    assert item["publication"] == {"level": "checkout"} and item["name"] == "a.docx"
+    assert calls == [{}, {"$select": "id,publication"}]
+
+
+def test_get_item_does_not_ask_for_publication_on_folders():
+    calls = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json={"id": "f", "folder": {"childCount": 0}})
+
+    c, _ = client(handler)
+    assert c.get_item("d", "f")["id"] == "f" and len(calls) == 1

@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
 
+## [0.1.3] - 2026-12-21
+
+### Fixed
+- **Safety:** a file checked out in SharePoint was never recognised as such: Graph returns the `publication` facet neither in delta nor in a plain item read (found on the first real test site). `get_item` now selects it explicitly, and the deletion step re-checks it right before deleting (the verified copy on the NAS is removed and the file is skipped).
+
 ## [0.1.2] - 2026-12-21
 
 ### Added
