@@ -153,28 +153,28 @@ def sync_library(
 
 
 def recompute_paths(db: Database, lib: Library) -> None:
-    """Rebuild library-relative paths from parent links (delta omits parentReference.path)."""
+    """Rebuild library-relative paths from parent links (delta omits parentReference.path).
+
+    Done in Python (breadth-first from the root) rather than with a recursive CTE: SQLite plans
+    that join with the work queue as the inner loop, which is quadratic on large libraries.
+    """
+    children: dict[str | None, list[tuple[str, str]]] = {}
+    roots: list[str] = []
+    for r in db.query(
+        "SELECT item_id, parent_id, name, is_root FROM items WHERE library_id=? AND drive_id=?",
+        (lib.id, lib.drive_id),
+    ):
+        if r["is_root"]:
+            roots.append(r["item_id"])
+        else:
+            children.setdefault(r["parent_id"], []).append((r["item_id"], r["name"]))
+    paths: list[tuple[str, str, str]] = []
+    queue: list[tuple[str, str]] = [(rid, "") for rid in roots]
+    while queue:
+        parent, parent_path = queue.pop()
+        for item_id, name in children.get(parent, ()):
+            path = f"{parent_path}/{name}" if parent_path else name
+            paths.append((path, lib.drive_id, item_id))
+            queue.append((item_id, path))
     with db.tx() as c:
-        c.execute("DROP TABLE IF EXISTS temp.tp")
-        c.execute(
-            """
-            CREATE TEMP TABLE tp AS
-            WITH RECURSIVE t(item_id, path) AS (
-              SELECT item_id, '' FROM items WHERE library_id=? AND is_root=1
-              UNION ALL
-              SELECT i.item_id, CASE WHEN t.path='' THEN i.name ELSE t.path || '/' || i.name END
-              FROM items i JOIN t ON i.parent_id = t.item_id
-              WHERE i.library_id=? AND i.drive_id=? AND i.is_root=0
-            )
-            SELECT item_id, path FROM t
-            """,
-            (lib.id, lib.id, lib.drive_id),
-        )
-        c.execute("CREATE INDEX temp.ix_tp ON tp(item_id)")
-        c.execute(
-            "UPDATE items SET path = tp.path FROM tp "
-            "WHERE items.library_id=? AND items.drive_id=? AND items.item_id = tp.item_id "
-            "AND items.is_root=0",
-            (lib.id, lib.drive_id),
-        )
-        c.execute("DROP TABLE temp.tp")
+        c.executemany("UPDATE items SET path=? WHERE drive_id=? AND item_id=? AND is_root=0", paths)

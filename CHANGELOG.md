@@ -2,7 +2,12 @@
 
 All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
 
-## [Unreleased] — 0.1.0
+## [0.1.1] - 2026-12-21
+
+### Fixed
+- Inventory: path reconstruction was quadratic on large libraries (a 180 000-item site kept one CPU busy for hours after the crawl). Paths are now computed in linear time; regression tests added.
+
+## [0.1.0] - 2026-12-21
 
 ### Added
 - Permanent journal stored next to the archive (`<archive>/_ShareCellar/journal/`), with event lines for runs, rule changes, logins, emergency stop, confirmations and service starts (with the version); downloadable (`.log`, `.jsonl`) from the web UI.
