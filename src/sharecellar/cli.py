@@ -320,6 +320,40 @@ def cmd_user(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_testdata(args: argparse.Namespace) -> int:
+    """Generate test files on a TEST site. Writes to SharePoint: guarded three ways."""
+    from . import testdata
+    from .graph.auth import TokenProvider
+    from .graph.client import GraphClient
+
+    cfg = load_config(args.config)
+    found = cfg.find_library(args.site, args.library)
+    if not found:
+        _p("Refusing: that site/library is not in the configuration file.")
+        return 2
+    if not args.yes_write:
+        _p("This uploads test files to SharePoint. Re-run with --yes-write on a TEST site only.")
+        return 2
+    graph = GraphClient(cfg.graph_base_url, TokenProvider(cfg).token, read_only=False)
+    info = graph.resolve_site(args.site)
+    drive = next(
+        (d for d in graph.list_drives(info["id"]) if d["name"].lower() == args.library.lower()),
+        None,
+    )
+    if not drive:
+        _p("Library not found.")
+        return 1
+    _p(
+        f"Writing test data to '{info['name']}' / '{drive['name']}' under folder {testdata.ROOT_FOLDER}/"
+    )
+    n = testdata.generate(graph, drive["id"], testdata.default_specs(args.big_mb), progress=_p,
+                          checkout=graph.checkout_item)  # fmt: skip
+    _p(
+        f"{n} file(s) created. Delete the folder '{testdata.ROOT_FOLDER}' in SharePoint to clean up."
+    )
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -415,9 +449,17 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("action", choices=["add", "passwd", "list", "delete"])
     u.add_argument("username", nargs="?", default="")
     u.set_defaults(fn=cmd_user)
+    td = sub.add_parser("testdata", help="upload generated test files to a TEST site (writes!)")
+    td.add_argument("--site", required=True)
+    td.add_argument("--library", required=True)
+    td.add_argument("--big-mb", type=int, default=0, help="also upload one large file of N MB")
+    td.add_argument(
+        "--yes-write", action="store_true", help="acknowledge that this writes to SharePoint"
+    )
+    td.set_defaults(fn=cmd_testdata)
     sub.add_parser(
         "serve", help="service mode: scheduler + web UI (container default)"
-    ).set_defaults(fn=cmd_serve)  # noqa: E501
+    ).set_defaults(fn=cmd_serve)
     d = sub.add_parser("demo", help="try the web UI on fake data (no tenant needed)")
     d.add_argument("--port", type=int, default=8080)
     d.add_argument("--dir")

@@ -290,6 +290,9 @@ class GraphClient:
             json={"name": name, "folder": {}, "@microsoft.graph.conflictBehavior": "fail"},
         )
 
+    def checkout_item(self, drive_id: str, item_id: str) -> None:
+        self.request("POST", f"/drives/{drive_id}/items/{item_id}/checkout")
+
     def set_file_times(
         self, drive_id: str, item_id: str, created: str | None, modified: str | None
     ) -> None:

@@ -39,6 +39,7 @@ packages = ["src/sharecellar"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["integration: needs a real tenant (SHARECELLAR_IT_CONFIG)"]
 
 [tool.ruff]
 line-length = 100

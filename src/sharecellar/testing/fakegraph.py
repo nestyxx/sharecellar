@@ -298,6 +298,13 @@ class FakeGraph:
             self._touch(drive_id, n)
         return self._json(drive_id, n)
 
+    def checkout_item(self, drive_id: str, item_id: str) -> None:
+        self._write("checkout_item", drive_id, item_id)
+        n = self.nodes[drive_id][item_id]
+        n.checked_out = True
+        n.version += 1
+        self._touch(drive_id, n)
+
     def set_file_times(
         self, drive_id: str, item_id: str, created: str | None, modified: str | None
     ) -> None:
