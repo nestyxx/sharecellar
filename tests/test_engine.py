@@ -343,3 +343,34 @@ def test_a_file_checked_out_between_copy_and_delete_is_never_deleted(env: Env):
 def _archive_file_exists(env: Env, path: str) -> bool:
     rel = _catalog(env, path)["dest_rel_path"]
     return (Path(env.cfg.destination.root) / rel).exists()
+
+
+def _copy_then_change_rules(env: Env, sql: str, params: tuple = ()) -> None:
+    env.archiver("copy").run()  # both files copied and verified; SharePoint untouched
+    assert _catalog(env, OLD)["state"] == "stored"
+    lib = env.db.one("SELECT id FROM libraries")
+    env.db.execute(sql, (lib["id"], *params))
+    env.confirm_deletions()
+    env.archiver("live").run()
+
+
+def test_a_folder_pinned_after_the_copy_is_never_deleted(env: Env):
+    _copy_then_change_rules(
+        env,
+        "INSERT INTO rules(library_id,path,kind,created_at) VALUES (?, 'Clients', 'never', 'now')",
+    )
+    assert env.graph.exists(env.drive, OLD)  # pinned: stays in SharePoint
+    assert _catalog(env, OLD)["state"] == "skipped" and _catalog(env, OLD)["error"] == "pinned"
+    assert not _archive_file_exists(env, OLD)  # its copy is removed again
+    assert not env.graph.exists(env.drive, OLDER)  # the unpinned one went through
+
+
+def test_a_longer_retention_set_after_the_copy_is_honoured(env: Env):
+    _copy_then_change_rules(
+        env,
+        "INSERT INTO rules(library_id,path,kind,value,created_at) "
+        "VALUES (?, 'Clients', 'retention', '10y', 'now')",
+    )
+    assert env.graph.exists(env.drive, OLD)
+    assert _catalog(env, OLD)["error"] == "no_longer_eligible"
+    assert not env.graph.exists(env.drive, OLDER)

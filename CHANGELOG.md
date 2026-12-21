@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
 
+## [0.1.4] - 2026-12-21
+
+### Fixed
+- **Safety:** a file copied earlier (copy mode, or an interrupted run) was deleted without re-checking the rules. A folder pinned ("never archive"), a longer retention, a Purview label applied after the copy, were all ignored at deletion time. The decision rules are now re-applied right before each deletion; the NAS copy is removed and the file is skipped.
+
 ## [0.1.3] - 2026-12-21
 
 ### Fixed

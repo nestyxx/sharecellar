@@ -478,6 +478,7 @@ class Archiver:
         if n["checked_out"]:  # someone is editing it right now: never delete under their hands
             self._remove_copy(row)
             raise Skip("checked_out", "checked out just before deletion; SharePoint copy kept")
+        self._recheck_rules_before_delete(row, lib, n)
         # Final guard, in the class that actually performs the delete.
         if not self.cfg.deletions_allowed or getattr(self.graph, "read_only", True):
             raise StopRun("deletions are not enabled")
@@ -496,6 +497,29 @@ class Archiver:
         self._audit("deleted", lib, row["orig_path"], row["item_id"], row["size"], row["quickxor"],
                     row["modified"], row["rule"], detail=f"method={self.cfg.safety.deletion_method}",
                     t0=t0)  # fmt: skip
+
+    def _recheck_rules_before_delete(self, row: Any, lib: Library, n: dict[str, Any]) -> None:
+        """A copy may have been made long before the deletion (copy mode, an interrupted run):
+        rules can have changed since. Re-apply the decision rules right before deleting."""
+        rules = planner.RuleSet.load(self.db, lib.id)
+        reason: tuple[str, str] | None = None
+        if rules.pinned_by(row["orig_path"]) is not None:
+            reason = ("pinned", "pinned (never archive) since the copy was made")
+        else:
+            retention, _ = planner.effective_retention(self.cfg, lib, rules, row["orig_path"])
+            modified = parse_iso(n["modified"])
+            manual = (row["rule"] or "").startswith("manual")
+            if not manual and modified and modified >= retention.cutoff(utcnow()):
+                reason = ("no_longer_eligible", "not old enough under the current retention")
+            else:
+                state, label = self.graph.retention_label(lib.drive_id, row["item_id"])
+                if state == "labeled":
+                    reason = ("retention_label", f"label: {label}")
+                elif state == "unknown" and self.cfg.safety.on_label_unreadable == "skip":
+                    reason = ("retention_label_unreadable", "cannot read Purview label")
+        if reason:
+            self._remove_copy(row)
+            raise Skip(reason[0], f"{reason[1]}; SharePoint copy kept")
 
     def _remove_copy(self, row: Any) -> None:
         for rel in (row["dest_rel_path"], row["sidecar_rel_path"]):
