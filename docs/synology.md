@@ -8,13 +8,14 @@ Create (File Station):
 
 ```
 /volume1/docker/sharecellar/config     config.yaml, cert.pem, key.pem   (read-only for the container)
-/volume1/docker/sharecellar/data       state.db, audit/ (permanent journal), reports/
-/volume1/Archives/SharePoint           the cellar — shared folder exposed over SMB as \\NAS\Archives
+/volume1/docker/sharecellar/data       state.db, session key, reports/
+/volume1/archives                      the cellar — shared folder exposed over SMB as \\NAS\archives;
+                                       the permanent journal lives inside it: _ShareCellar/journal/
 ```
 
 Give the **service user** that will run the container read/write on `data` and `Archives`, and read on `config`. Find its ids over SSH: `id <user>` → use them as `user: "uid:gid"` in the compose file.
 
-**Back up `data/` and the archive** (Hyper Backup, snapshots). The archive becomes the only copy of the files once deleted from SharePoint.
+**Back up `data/` and the archive (the journal is inside the archive)** (Hyper Backup, snapshots). The archive becomes the only copy of the files once deleted from SharePoint.
 
 ## 2. Configuration
 
@@ -25,7 +26,8 @@ Copy `config.example.yaml` to `config/config.yaml`; set tenant/client ids, certi
 
 Container Manager → **Project → Create** → paste `docker-compose.example.yml`, adapt the three host paths and `user:`. Keep `SHARECELLAR_FORCE_DRY_RUN: "1"` while testing (it overrides `mode: live`).
 
-No registry yet? Build locally: `docker build -t ghcr.io/nestyxx/sharecellar:dev .` over SSH.
+The image comes from `ghcr.io/nestyxx/sharecellar` (see [updates.md](updates.md) for automatic updates and
+version pinning). No registry access? Build locally over SSH: `docker build -t sharecellar:local .`
 
 ## 4. First commands
 

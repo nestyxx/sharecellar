@@ -4,6 +4,21 @@
 
 Automated tests (`pytest`, no tenant) cover the engine against an in-memory Graph double: crash recovery at every step, hash mismatch, ETag change between copy and delete, kill switch, deletion caps, exclusions, restore, the web API and its security gates. The phases below validate what a double cannot: the real Microsoft services.
 
+## Which site, which rights
+
+| Phase | Site | Entra role | Writes to SharePoint |
+|---|---|---|---|
+| 1–2 (`auth-check`, `audit`, `plan`, dry-run) | the real site is fine | **`read`** | impossible (Microsoft refuses) |
+| 3 (`copy`) | real site (limit it with `exclude`) or a test site | **`read`** | impossible |
+| 0, `testdata`, 4 (`live`) | **dedicated test site only** | `write` on that site only | yes, on disposable files |
+
+With `read`, a bug or a wrong configuration cannot modify SharePoint: the API rejects the call. Start there.
+
+**Backdating files.** The last-modified date cannot be edited in the SharePoint UI, but Microsoft Graph accepts it
+(`PATCH …/items/{id}` with `fileSystemInfo.lastModifiedDateTime`) on a site where the app has `write`. `sharecellar testdata`
+does exactly that to create files that look 6, 8 or 9 years old, so the age rules can be tested for real. It refuses to
+run on a site that is not in the configuration file and needs `--yes-write`.
+
 ## Phase 0 — shortcuts and Graph basics (manual, ~30 min, test site only)
 
 Goal: know whether `.url` shortcuts to a UNC path work in a SharePoint library on your tenant, before relying on them.

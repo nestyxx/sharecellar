@@ -8,7 +8,8 @@ See [`config.example.yaml`](../config.example.yaml).
 |---|---|---|
 | `tenant_id`, `client_id` | — | Entra tenant and application ids |
 | `auth.type` | `certificate` | `certificate` (`cert_path` + `key_path`, PEM) or `secret` (`client_secret_file` or `client_secret_env`; never inline) |
-| `data_dir` | `/data` | SQLite state, audit journal, reports, session key |
+| `data_dir` | `/data` | SQLite state, reports, session key |
+| `journal_dir` | `<destination.root>/_ShareCellar/journal` | Permanent journal: `audit.log` (readable) and `audit.jsonl` (hash-chained). Kept with the archive, never rotated. |
 | `destination.root` | `/archive` | Mounted NAS folder (the cellar) |
 | `destination.unc_prefix` | `""` | Path shown in shortcuts, e.g. `\\NAS\Archives\SharePoint`. No drive letters. |
 | `destination.max_path_length` | 240 | Longest archive-relative path; longer components are shortened with a stable hash. 240 keeps UNC paths usable in Explorer. |
