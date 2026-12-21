@@ -4,7 +4,7 @@
 
 ShareCellar est un service Docker auto-hébergé qui archive vers le NAS (Synology en priorité) les fichiers SharePoint **non modifiés depuis N ans**, **vérifie la copie par hash**, supprime le fichier de SharePoint pour libérer du quota, laisse un **raccourci** à sa place et tient un **journal d'audit permanent**. Une petite **interface web, accessible uniquement en LAN**, permet d'épingler des dossiers (« ne jamais archiver »), de définir une rétention personnalisée, de chercher dans l'archive et de restaurer.
 
-[English](README.md) · [Documentation](docs/) · [Wiki](https://github.com/nestyxx/sharecellar/wiki) · Licence : Apache-2.0
+[English](README.md) · [Documentation](docs/) · [Wiki](docs/wiki/) · Licence : Apache-2.0
 
 > **État : v0.1 — pré-version.** Moteur, CLI, interface web et tests sont en place et éprouvés contre un double Microsoft Graph en mémoire (61 tests automatisés, dont la reprise après plantage). **Pas encore validé sur un vrai tenant** : voir [docs/testing.md](docs/testing.md). Démarrez toujours en `dry-run`.
 

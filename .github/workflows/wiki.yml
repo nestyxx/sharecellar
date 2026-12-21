@@ -1,10 +1,8 @@
 name: Sync wiki
 # Publishes docs/wiki/*.md to the GitHub wiki. The wiki must have been initialised once
 # (create any first page in the Wiki tab), otherwise the wiki repository does not exist yet.
+# Manual only: the project wiki is maintained elsewhere. Run this if you also want a GitHub wiki.
 on:
-  push:
-    branches: [main]
-    paths: ["docs/wiki/**"]
   workflow_dispatch:
 
 permissions:
