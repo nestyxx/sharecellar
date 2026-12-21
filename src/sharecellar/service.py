@@ -15,7 +15,7 @@ from croniter import croniter
 from .auditlog import AuditLog
 from .config import AppConfig
 from .db import Database
-from .engine import planner
+from .engine import nasedits, planner
 from .engine.archiver import Archiver
 from .engine.inventory import Library, ensure_libraries, sync_library
 from .engine.restore import RestoreError, restore
@@ -57,6 +57,7 @@ class Service:
         self.run_lock = threading.Lock()
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
+        self.last_nas_scan: dict[str, int] | None = None
         self.last_error: str | None = None
 
     # ------------------------------------------------------------------ graph
@@ -158,10 +159,14 @@ class Service:
         for j in (j for j in jobs if j["kind"] == "restore"):
 
             def do(job=j):
+                # A file edited on the NAS is pushed back as edited: the person who queued the job
+                # saw it flagged in the UI (plain restore refuses it, see the web API).
+                row = self.db.one("SELECT nas_state FROM catalog WHERE id=?", (job["catalog_id"],))
                 with self.run_lock:
                     return restore(
-                        self.cfg, self.db, self.graph, self.audit, int(job["catalog_id"])
-                    )
+                        self.cfg, self.db, self.graph, self.audit, int(job["catalog_id"]),
+                        use_nas_version=bool(row and row["nas_state"] == "modified"),
+                    )  # fmt: skip
 
             if self._finish([j], do):
                 done += 1
@@ -199,7 +204,12 @@ class Service:
     def start_background(self) -> None:
         if not croniter.is_valid(self.cfg.defaults.schedule):
             raise ValueError(f"invalid cron expression: {self.cfg.defaults.schedule!r}")
-        for target, name in ((self._scheduler_loop, "scheduler"), (self._jobs_loop, "jobs")):
+        loops = (
+            (self._scheduler_loop, "scheduler"),
+            (self._jobs_loop, "jobs"),
+            (self._nas_edits_loop, "nas-edits"),
+        )
+        for target, name in loops:
             t = threading.Thread(target=target, name=f"sharecellar-{name}", daemon=True)
             t.start()
             self._threads.append(t)
@@ -218,6 +228,26 @@ class Service:
                     self.last_error = f"{type(exc).__name__}: {exc}"
                     log.exception("scheduled run crashed")
                 nxt = croniter(self.cfg.defaults.schedule, utcnow()).get_next(datetime)
+
+    def check_nas_edits(self) -> dict[str, int]:
+        """Look for archived files edited on the NAS; in ``auto`` mode push the settled ones back."""
+        counts = nasedits.scan(self.cfg, self.db, self.audit)
+        auto = self.cfg.nas_edits.mode == "auto" and counts["modified"]
+        if auto and self.run_lock.acquire(blocking=False):  # never in the middle of an archive run
+            try:
+                counts.update(nasedits.promote_due(self.cfg, self.db, self.graph, self.audit))
+            finally:
+                self.run_lock.release()
+        return counts
+
+    def _nas_edits_loop(self) -> None:
+        interval = self.cfg.nas_edits.scan_minutes * 60
+        while not self._stop.wait(30 if self.last_nas_scan is None else interval):
+            try:
+                self.last_nas_scan = self.check_nas_edits()
+            except Exception:  # noqa: BLE001
+                log.exception("NAS edits scan failed")
+                self.last_nas_scan = {}
 
     def _jobs_loop(self) -> None:
         while not self._stop.wait(3):

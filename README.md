@@ -85,6 +85,7 @@ sharecellar demo         # fake SharePoint + the real engine and web UI → http
 | [Entra app setup](docs/entra-setup.md) | script or portal, read-only first |
 | [Synology deployment](docs/synology.md) | folders, compose, SMB, rollback |
 | [Updates](docs/updates.md) | automatic updates, pinning, rollback |
+| [Working on archived files](docs/nas-edits.md) | editing on the NAS, pushing back to SharePoint, folder restore |
 | [Configuration](docs/configuration.md) | every key of `config.yaml` |
 | [Security model](docs/security.md) | threats, controls, residual risks |
 | [Test protocol](docs/testing.md) | read-only first, phase by phase |

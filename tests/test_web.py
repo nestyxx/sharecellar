@@ -197,3 +197,64 @@ def test_journal_download_requires_login_and_returns_the_log(web):
     assert r.status_code == 200 and "run_started" in r.text
     assert client.get("/api/journal/download?format=jsonl").text.strip().startswith("{")
     assert client.get("/api/journal/download?format=exe").status_code == 422
+
+
+def _archive_both_and_login(web):
+    client, svc, token, env = web
+    csrf = _login(client, svc, token)
+    h = {"x-csrf-token": csrf}
+    plan = client.get("/api/plan").json()
+    client.post(
+        "/api/confirm-deletions", headers=h, json={"plan_id": plan["plan_id"], "password": PW}
+    )
+    svc.run_now("test")
+    assert client.get("/api/catalog?state=archived").json()["total"] == 2
+    return client, svc, env, h
+
+
+def test_nas_edit_flag_push_and_overview_via_api(web):
+    from pathlib import Path
+
+    client, svc, env, h = _archive_both_and_login(web)
+    items = client.get("/api/catalog?state=archived").json()["items"]
+    cid = next(i["id"] for i in items if i["orig_path"] == "Clients/contrat 2019.docx")
+    assert client.post(f"/api/catalog/{cid}/push-nas", headers=h).status_code == 409  # not edited
+
+    f = Path(env.cfg.destination.root) / next(i["dest_rel_path"] for i in items if i["id"] == cid)
+    f.write_bytes(b"edited by a colleague on the NAS")
+    assert svc.check_nas_edits()["modified"] == 1
+    ov = client.get("/api/overview").json()["nas_edits"]
+    assert ov["modified"] == 1 and ov["mode"] == "manual"
+    flagged = client.get("/api/catalog?state=archived").json()["items"]
+    assert [i["nas_state"] for i in flagged if i["id"] == cid] == ["modified"]
+
+    assert client.post(f"/api/catalog/{cid}/push-nas", headers=h).status_code == 200
+    svc.process_jobs()
+    assert env.graph.node(env.drive, "Clients/contrat 2019.docx").content == (
+        b"edited by a colleague on the NAS"
+    )
+    assert client.get("/api/overview").json()["nas_edits"]["modified"] == 0
+
+
+def test_restore_whole_folder_previews_then_queues(web):
+    client, svc, env, h = _archive_both_and_login(web)
+    lib = svc.db.one("SELECT id FROM libraries")["id"]
+    pre = client.post("/api/restore-folder", headers=h, json={"library_id": lib, "path": "Clients"})
+    assert pre.json() == {"files": 1, "bytes": pre.json()["bytes"], "edited_on_nas": 0, "queued": 0}
+    assert pre.json()["bytes"] > 0
+    assert not env.graph.exists(env.drive, "Clients/contrat 2019.docx")  # a preview changes nothing
+
+    # a folder name that is only a prefix of another one must not match ("Client" vs "Clients")
+    assert client.post("/api/restore-folder", headers=h,
+                       json={"library_id": lib, "path": "Client"}).json()["files"] == 0  # fmt: skip
+
+    done = client.post(
+        "/api/restore-folder",
+        headers=h,
+        json={"library_id": lib, "path": "Clients", "confirm": True},
+    )
+    assert done.json()["queued"] == 1
+    svc.process_jobs()
+    assert env.graph.exists(env.drive, "Clients/contrat 2019.docx")
+    assert env.graph.exists(env.drive, "Archives/vieux.pdf") is False  # other folder untouched
+    assert client.post("/api/restore-folder", headers={}, json={}).status_code in (401, 403, 422)

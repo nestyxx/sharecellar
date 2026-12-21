@@ -18,6 +18,8 @@ See [`config.example.yaml`](../config.example.yaml).
 | `defaults.max_deletions_per_run` | 200 | Hard cap on deletions in one run |
 | `defaults.schedule` | `0 2 * * *` | Cron (container time zone) |
 | `defaults.min_size_bytes` / `max_file_size_gb` | 0 / 250 | Size filters |
+| `nas_edits.mode` | `manual` | What to do when an archived file is edited on the NAS: `manual` (flag it, push back on request) or `auto` (push back once left alone). See [nas-edits.md](nas-edits.md) |
+| `nas_edits.settle_minutes` / `scan_minutes` | 30 / 15 | `auto`: quiet time before pushing back / how often the NAS is scanned |
 | `safety.allow_deletions` | `false` | Second key for `live` |
 | `safety.deletion_method` | `recycle_bin` | `recycle_bin` (plain DELETE, recoverable) or `permanent` (frees quota at once) |
 | `safety.on_label_unreadable` | `skip` | When a Purview label cannot be read: skip (safe) or ignore |

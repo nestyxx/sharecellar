@@ -24,8 +24,9 @@ ROOT_FOLDER = "ShareCellar-Test-Data"
 class Spec:
     path: str  # relative to ROOT_FOLDER
     size: int
-    age_years: float
+    age_years: float  # age of the last modification
     checkout: bool = False
+    created_years: float | None = None  # age of the creation date (defaults to age_years)
 
 
 def default_specs(big_mb: int = 0) -> list[Spec]:
@@ -47,6 +48,24 @@ def default_specs(big_mb: int = 0) -> list[Spec]:
         Spec("Divers/verrouillé.docx", 60_000, 6.0, checkout=True),
         Spec("Photos/image 1.jpg", 3_500_000, 3.5),
         Spec("Photos/image 2.jpg", 4_800_000, 1.2),
+        # Created long ago but edited recently: must NOT be archived (age = last modification).
+        Spec("Clients/ACME/Cahier des charges.docx", 210_000, 0.2, created_years=9.0),
+        Spec("Clients/ACME/Devis 2019.pdf", 150_000, 6.2, created_years=6.4),
+        Spec("Clients/ACME/Livraisons/2018/bon 001.pdf", 60_000, 7.5),
+        Spec("Clients/ACME/Livraisons/2018/bon 002.pdf", 61_000, 7.5),
+        Spec("Clients/ACME/Livraisons/2024/bon 101.pdf", 62_000, 1.4),
+        Spec("Clients/Globex/Contrat cadre.docx", 330_000, 10.0, created_years=10.5),
+        Spec("Clients/Globex/Avenant 1.docx", 45_000, 5.2),
+        # A working folder full of old files: the one to pin ("never archive") in the UI tests.
+        Spec("Projet en cours/plan.xlsx", 520_000, 6.0),
+        Spec("Projet en cours/spec.docx", 140_000, 7.0),
+        Spec("Projet en cours/archive/ancien.docx", 140_000, 8.0),
+        # Same name in two different folders.
+        Spec("Doublons/A/rapport.docx", 80_000, 6.0),
+        Spec("Doublons/B/rapport.docx", 81_000, 6.0),
+        Spec("RH/Fiche de paie 2019.pdf", 95_000, 6.9),
+        Spec("RH/Fiche de paie 2020.pdf", 96_000, 5.9),
+        Spec("RH/Fiche de paie 2024.pdf", 97_000, 1.9),
     ]
     if big_mb:
         specs.append(Spec("Gros/archive-volumineuse.bin", big_mb * 1024 * 1024, 6.0))
@@ -94,8 +113,9 @@ def generate(
             tmp_file = Path(tmp) / "payload"
             tmp_file.write_bytes(_content(spec))
             item = graph.upload(drive_id, parent, parts[-1], tmp_file)
-            when = iso(now - timedelta(days=365.25 * spec.age_years))
-            graph.set_file_times(drive_id, item["id"], when, when)
+            modified = iso(now - timedelta(days=365.25 * spec.age_years))
+            created = iso(now - timedelta(days=365.25 * (spec.created_years or spec.age_years)))
+            graph.set_file_times(drive_id, item["id"], created, modified)
             if spec.checkout and checkout:
                 try:
                     checkout(drive_id, item["id"])

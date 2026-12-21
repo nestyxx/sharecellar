@@ -55,6 +55,12 @@ class ArchiveBody(BaseModel):
     item_ids: list[str] = Field(min_length=1, max_length=500)
 
 
+class FolderRestoreBody(BaseModel):
+    library_id: int
+    path: str = Field(max_length=2000)
+    confirm: bool = False
+
+
 class ConfirmBody(BaseModel):
     plan_id: str
     password: str
@@ -197,6 +203,12 @@ def create_app(svc: Service) -> FastAPI:
             "runs": [dict(r) for r in svc.db.query("SELECT * FROM runs ORDER BY id DESC LIMIT 8")],
             "jobs": [dict(r) for r in svc.db.query("SELECT * FROM jobs ORDER BY id DESC LIMIT 8")],
             "failed": svc.db.one("SELECT count(*) c FROM catalog WHERE state='failed'")["c"],
+            "nas_edits": {
+                "mode": cfg.nas_edits.mode, "settle_minutes": cfg.nas_edits.settle_minutes,
+                "modified": svc.db.one("SELECT count(*) c FROM catalog WHERE state='archived' AND nas_state='modified'")["c"],
+                "missing": svc.db.one("SELECT count(*) c FROM catalog WHERE state='archived' AND nas_state='missing'")["c"],
+                "last_scan": svc.last_nas_scan,
+            },
         }  # fmt: skip
 
     # ------------------------------------------------------------------- tree
@@ -313,25 +325,66 @@ def create_app(svc: Service) -> FastAPI:
             where.append("(c.orig_path LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')")
             like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             params += [like, like]
-        if state:
+        if state == "nas_modified":
+            where.append("c.state='archived' AND c.nas_state='modified'")
+        elif state:
             where.append("c.state=?")
             params.append(state)
         base = f"FROM catalog c JOIN libraries l ON l.id=c.library_id WHERE {' AND '.join(where)}"  # noqa: S608
         total = svc.db.one(f"SELECT count(*) n {base}", params)["n"]  # noqa: S608
         rows = svc.db.query(
             f"SELECT c.id,c.orig_path,c.name,c.state,c.size,c.modified,c.archived_at,c.error,"  # noqa: S608
-            f"c.attempts,l.name AS library,c.dest_rel_path {base} ORDER BY c.id DESC LIMIT ? OFFSET ?",
+            f"c.attempts,l.name AS library,c.dest_rel_path,c.nas_state,c.nas_seen_at {base} ORDER BY c.id DESC LIMIT ? OFFSET ?",
             [*params, limit, offset],
         )
         return {"total": total, "items": [dict(r) for r in rows]}
 
     @app.post("/api/catalog/{cid}/restore")
     def restore_item(cid: int, user: dict = Depends(session)) -> dict[str, Any]:
-        row = svc.db.one("SELECT state FROM catalog WHERE id=?", (cid,))
+        row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] not in ("archived", "deleted"):
             raise HTTPException(409, "only archived files can be restored")
+        if row["nas_state"] == "modified":
+            raise HTTPException(409, "edited on the NAS: push the NAS version instead")
         svc.audit.event("restore_requested", f"catalog #{cid}", actor=user["u"])
         return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
+
+    @app.post("/api/catalog/{cid}/push-nas")
+    def push_nas_version(cid: int, user: dict = Depends(session)) -> dict[str, Any]:
+        """The file was edited on the NAS: put *that* version back in SharePoint."""
+        row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
+        if not row or row["state"] != "archived" or row["nas_state"] != "modified":
+            raise HTTPException(409, "this file was not modified on the NAS")
+        svc.audit.event("restore_requested", f"catalog #{cid} (NAS version)", actor=user["u"])
+        return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
+
+    @app.post("/api/restore-folder")
+    def restore_folder(body: FolderRestoreBody, user: dict = Depends(session)) -> dict[str, Any]:
+        """Bring a whole folder back: preview the count and size, then queue it once confirmed."""
+        path = body.path.strip("/")
+        like = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        rows = svc.db.query(
+            "SELECT id, size, nas_state FROM catalog WHERE library_id=? AND state='archived' "
+            "AND (? = '' OR orig_path = ? OR orig_path LIKE ? ESCAPE '\\')",
+            (body.library_id, path, path, like + "/%"),
+        )
+        info = {
+            "files": len(rows),
+            "bytes": sum(int(r["size"] or 0) for r in rows),
+            "edited_on_nas": sum(1 for r in rows if r["nas_state"] == "modified"),
+        }
+        if not body.confirm:
+            return {**info, "queued": 0}
+        if len(rows) > 5000:
+            raise HTTPException(413, "more than 5000 files: restore sub-folders one at a time")
+        for r in rows:
+            svc.queue_job("restore", catalog_id=r["id"], who=user["u"])
+        svc.audit.event(
+            "restore_requested",
+            f"folder '{path or '/'}': {info['files']} file(s), {info['edited_on_nas']} edited on the NAS",
+            actor=user["u"],
+        )
+        return {**info, "queued": len(rows)}
 
     @app.post("/api/catalog/{cid}/retry")
     def retry_item(cid: int, _: dict = Depends(session)) -> dict[str, bool]:

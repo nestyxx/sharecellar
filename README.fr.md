@@ -71,6 +71,13 @@ sharecellar demo         # faux SharePoint + vrai moteur et vraie interface → 
 5. Créer un utilisateur web : `docker exec -it sharecellar sharecellar user add admin` (aucun mot de passe par défaut).
 6. Mises à jour automatiques (optionnel) : [docs/updates.md](docs/updates.md).
 
+## Travailler sur un fichier archivé
+
+Le raccourci ouvre le fichier **sur le NAS**, où il peut être modifié. ShareCellar le détecte (taille et date, puis hash) et
+l'affiche « Modifié sur le NAS ». Deux modes (`nas_edits.mode`) : **manuel** (bouton « Remonter la version du NAS »)
+ou **automatique** (le fichier retourne dans SharePoint une fois laissé tranquille quelques minutes). Un dossier entier
+peut aussi être remonté en un clic. Détails : [docs/nas-edits.md](docs/nas-edits.md) (en anglais).
+
 ## Commandes
 
 `auth-check` · `sync` · `audit` · `plan` · `run [--mode]` · `confirm-deletions` · `revoke-deletions` · `restore <réf>` ·

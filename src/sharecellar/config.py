@@ -98,6 +98,17 @@ class StubConfig(_Base):
         return v
 
 
+class NasEditsConfig(_Base):
+    """What happens when people work directly on an archived file on the NAS."""
+
+    # manual: the file is flagged "modified on the NAS"; someone pushes it back from the web UI.
+    # auto:   once the file has been left alone for ``settle_minutes`` it is pushed back to
+    #         SharePoint by itself (it is active again, so it belongs in SharePoint).
+    mode: Literal["manual", "auto"] = "manual"
+    settle_minutes: int = Field(30, ge=1, le=10080)
+    scan_minutes: int = Field(15, ge=1, le=1440)
+
+
 class LibraryConfig(_Base):
     name: str
     retention: str | None = None
@@ -162,6 +173,7 @@ class AppConfig(_Base):
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     stub: StubConfig = Field(default_factory=StubConfig)
+    nas_edits: NasEditsConfig = Field(default_factory=NasEditsConfig)
     web: WebConfig = Field(default_factory=WebConfig)
     sites: list[SiteConfig] = Field(default_factory=list)
 

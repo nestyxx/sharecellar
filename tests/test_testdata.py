@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from sharecellar import testdata
 from sharecellar.engine.inventory import ensure_libraries, sync_library
 from sharecellar.testing.fakegraph import FakeGraph
@@ -31,4 +33,11 @@ def test_generated_dataset_is_picked_up_correctly(env: Env):
     assert "Contrats/Contrat 2019 – final (v2).docx" in paths
     assert "Contrats/Contrat récent.docx" not in paths  # too recent
     assert "Divers/notes.one" not in paths  # glob exclusion
-    assert plan.skipped["checked_out"] == 1
+    # Delta does not report the checked-out state (verified on a real tenant), so the plan lists
+    # the file; the archiver re-reads the live item and refuses it before touching anything.
+    assert "Divers/verrouillé.docx" in paths
+    env.archiver("copy").run()
+    assert "skipped:checked_out" in env.actions()
+    assert not any(
+        p.name.startswith("verrouill") for p in Path(env.cfg.destination.root).rglob("*")
+    )

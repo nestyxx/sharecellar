@@ -204,7 +204,11 @@ class FakeGraph:
             if deleted or n is None:
                 entries.append({"id": iid, "deleted": {}})
             else:
-                entries.append(self._json(drive_id, n))
+                entry = self._json(drive_id, n)
+                # Like the real service: delta does NOT report 'publication' (checked-out state);
+                # only a direct GET of the item does.
+                entry.pop("publication", None)
+                entries.append(entry)
         link = f"fake-delta:{self._ver}"
         if not entries:
             yield [], link

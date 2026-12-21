@@ -20,7 +20,14 @@ const I18N = {
     s_active: "actif", s_archivable: "archivable", s_pinned: "épinglé", s_archived: "archivé", s_stub: "raccourci",
     archivable_on: "archivable le", due: "échéance", pin: "Ne jamais archiver", unpin: "Retirer l'épinglage",
     pinned_by: "Épinglé via", retention_custom: "Rétention personnalisée…", archive_now: "Archiver maintenant",
-    restore: "Restaurer", open_sp: "Ouvrir dans SharePoint", retention_prompt: "Durée de rétention pour ce dossier (ex. 10y, 18m, 90d)",
+    restore: "Restaurer", nas_modified: "Modifié sur le NAS", nas_missing: "Introuvable sur le NAS", push_nas: "Remonter la version du NAS",
+    confirm_push_nas: "Ce fichier a été modifié sur le NAS. Remonter CETTE version dans SharePoint (elle sera datée de sa dernière modification réelle) ?",
+    restore_folder: "Remonter le dossier…", restore_folder_title: "Remonter ce dossier dans SharePoint",
+    restore_folder_none: "Aucun fichier archivé dans ce dossier.", restore_folder_count: "fichier(s) archivé(s)",
+    restore_folder_edited: "dont modifié(s) sur le NAS (leur version du NAS sera remontée)", restore_folder_go: "Remonter",
+    nas_work: "Travail sur le NAS", nas_work_modified: "fichier(s) modifié(s) sur le NAS", nas_work_missing: "fichier(s) introuvable(s) sur le NAS",
+    nas_mode_manual: "Remontée manuelle (à la demande)", nas_mode_auto: "Remontée automatique après", nas_minutes: "min sans modification",
+    only_nas_modified: "Modifiés sur le NAS", open_sp: "Ouvrir dans SharePoint", retention_prompt: "Durée de rétention pour ce dossier (ex. 10y, 18m, 90d)",
     confirm_archive: "Archiver ce fichier maintenant ?", confirm_restore: "Restaurer ce fichier dans SharePoint ?",
     queued: "Action mise en file d'attente.", dryrun_note: "Mode simulation : l'action sera enregistrée mais rien ne sera modifié.",
     cancel: "Annuler", ok: "Valider", delete: "Supprimer", export_yaml: "Exporter en YAML", rule_kind: "Type",
@@ -55,7 +62,14 @@ const I18N = {
     s_active: "active", s_archivable: "archivable", s_pinned: "pinned", s_archived: "archived", s_stub: "shortcut",
     archivable_on: "archivable on", due: "due", pin: "Never archive", unpin: "Remove pin",
     pinned_by: "Pinned via", retention_custom: "Custom retention…", archive_now: "Archive now",
-    restore: "Restore", open_sp: "Open in SharePoint", retention_prompt: "Retention for this folder (e.g. 10y, 18m, 90d)",
+    restore: "Restore", nas_modified: "Modified on the NAS", nas_missing: "Missing on the NAS", push_nas: "Push the NAS version back",
+    confirm_push_nas: "This file was modified on the NAS. Push THIS version back to SharePoint (dated with its real last modification)?",
+    restore_folder: "Restore folder…", restore_folder_title: "Bring this folder back to SharePoint",
+    restore_folder_none: "No archived file in this folder.", restore_folder_count: "archived file(s)",
+    restore_folder_edited: "of which modified on the NAS (their NAS version will be pushed back)", restore_folder_go: "Restore",
+    nas_work: "Work done on the NAS", nas_work_modified: "file(s) modified on the NAS", nas_work_missing: "file(s) missing on the NAS",
+    nas_mode_manual: "Manual push back (on request)", nas_mode_auto: "Automatic push back after", nas_minutes: "min without changes",
+    only_nas_modified: "Modified on the NAS", open_sp: "Open in SharePoint", retention_prompt: "Retention for this folder (e.g. 10y, 18m, 90d)",
     confirm_archive: "Archive this file now?", confirm_restore: "Restore this file to SharePoint?",
     queued: "Action queued.", dryrun_note: "Simulation mode: the action is recorded but nothing is changed.",
     cancel: "Cancel", ok: "Confirm", delete: "Delete", export_yaml: "Export as YAML", rule_kind: "Type",
@@ -249,6 +263,9 @@ async function viewOverview() {
       h("button", { class: o.kill_switch ? "" : "danger", onclick: safe(async () => { await api("/kill", { method: "POST", body: { on: !o.kill_switch } }); render(); }) }, ic(o.kill_switch ? "play_circle" : "stop_circle"), o.kill_switch ? t("kill_off") : t("kill_on")),
       o.running ? h("span", { class: "muted" }, t("running")) : null),
     o.failed ? h("p", { class: "b-bad" }, o.failed + " " + t("failed")) : null,
+    h("div", { class: "card" }, h("strong", {}, t("nas_work")),
+      h("div", {}, o.nas_edits.modified + " " + t("nas_work_modified"), o.nas_edits.missing ? " · " + o.nas_edits.missing + " " + t("nas_work_missing") : ""),
+      h("div", { class: "muted" }, o.nas_edits.mode === "auto" ? t("nas_mode_auto") + " " + o.nas_edits.settle_minutes + " " + t("nas_minutes") : t("nas_mode_manual"))),
     h("h3", {}, t("libraries")),
     h("div", { class: "grid" }, o.libraries.map((l) => {
       const pct = l.quota_total ? Math.min(100, (100 * l.quota_used) / l.quota_total) : 0;
@@ -341,6 +358,18 @@ async function openMenu(x, y, libId, it, li) {
   const refresh = async () => { const ul = li.parentElement; const parentPath = it.path.split("/").slice(0, -1).join("/"); await loadChildren(libId, parentPath, ul); };
   if (it.status === "archived" && it.catalog_id)
     items.push([t("restore"), async () => { if (await confirmDialog(t("confirm_restore"))) { await api("/catalog/" + it.catalog_id + "/restore", { method: "POST" }); toast(t("queued")); } }]);
+  if (it.folder)
+    items.push([t("restore_folder"), async () => {
+      const q = { library_id: libId, path: it.path };
+      const pre = await api("/restore-folder", { method: "POST", body: q });
+      if (!pre.files) { toast(t("restore_folder_none")); return; }
+      const body = h("div", {}, h("p", {}, pre.files + " " + t("restore_folder_count") + " — " + fmtSize(pre.bytes)),
+        pre.edited_on_nas ? h("p", { class: "muted" }, pre.edited_on_nas + " " + t("restore_folder_edited")) : null,
+        SESSION.mode === "dry-run" ? h("p", { class: "muted" }, t("dryrun_note")) : null);
+      if (await confirmDialog(t("restore_folder_title") + " : /" + it.path, body)) {
+        const r = await api("/restore-folder", { method: "POST", body: { ...q, confirm: true } }); toast(r.queued + " " + t("queued"));
+      }
+    }]);
   if (own("never")) items.push([t("unpin"), async () => { await api("/rules/" + own("never").id, { method: "DELETE" }); await refresh(); }]);
   else if (it.status === "pinned") items.push([t("pinned_by") + " /" + (it.pinned_by || ""), null]);
   else if (it.status !== "archived") items.push([t("pin"), async () => { await api("/rules", { method: "POST", body: { library_id: libId, path: it.path, kind: "never" } }); await refresh(); }]);
@@ -362,10 +391,16 @@ async function openMenu(x, y, libId, it, li) {
 // --------------------------------------------------------------- catalog
 async function viewCatalog() {
   const q = h("input", { id: "q", type: "search", placeholder: t("search"), value: sessionStorage.getItem("sc_q") || "" });
-  const stSel = h("select", { id: "st", "aria-label": t("state") }, ["", "archived", "stored", "restored", "failed", "skipped"].map((s) => h("option", { value: s }, s || t("all"))));
+  const stSel = h("select", { id: "st", "aria-label": t("state") }, ["", "archived", "nas_modified", "stored", "restored", "failed", "skipped"].map((s) => h("option", { value: s }, s === "nas_modified" ? t("only_nas_modified") : s || t("all"))));
   const out = h("div", {});
   let offset = 0;
   const rowActions = (r) => {
+    if (r.state === "archived" && r.nas_state === "modified") {
+      return h("button", { class: "primary", onclick: safe(async () => {
+        if (await confirmDialog(t("confirm_push_nas") + " " + r.name)) { await api("/catalog/" + r.id + "/push-nas", { method: "POST" }); toast(t("queued")); }
+      }) }, ic("upload", "sm"), t("push_nas"));
+    }
+    if (r.state === "archived" && r.nas_state === "missing") return null;
     if (r.state === "archived") {
       return h("button", { onclick: safe(async () => {
         if (await confirmDialog(t("confirm_restore") + " " + r.name)) { await api("/catalog/" + r.id + "/restore", { method: "POST" }); toast(t("queued")); }
@@ -376,10 +411,12 @@ async function viewCatalog() {
     }
     return null;
   };
-  const stateBadge = (s) => h("span", { class: "badge " + (s === "failed" ? "b-bad" : s === "archived" ? "b-archived" : "b-active") }, s);
+  const stateBadge = (s, nas) => nas === "modified" ? h("span", { class: "badge b-archivable" }, t("nas_modified"))
+    : nas === "missing" ? h("span", { class: "badge b-bad" }, t("nas_missing"))
+    : h("span", { class: "badge " + (s === "failed" ? "b-bad" : s === "archived" ? "b-archived" : "b-active") }, s);
   const catalogRow = (r) => h("tr", {},
     h("td", {}, h("div", {}, r.orig_path), h("div", { class: "muted" }, r.library + (r.error ? " — " + r.error : ""))),
-    h("td", { class: "num" }, fmtSize(r.size)), h("td", {}, fmtDate(r.modified)), h("td", {}, stateBadge(r.state)),
+    h("td", { class: "num" }, fmtSize(r.size)), h("td", {}, fmtDate(r.modified)), h("td", {}, stateBadge(r.state, r.nas_state)),
     h("td", {}, fmtDate(r.archived_at)), h("td", {}, rowActions(r)));
   const load = safe(async () => {
     sessionStorage.setItem("sc_q", q.value);

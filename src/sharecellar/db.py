@@ -163,10 +163,25 @@ class Database:
             self._shared = self._connect()
         with self.tx() as c:
             c.executescript(SCHEMA)
+            self._migrate(c)
             c.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
                 (str(SCHEMA_VERSION),),
             )
+
+    @staticmethod
+    def _migrate(c: sqlite3.Connection) -> None:
+        """Additive migrations for databases created by an older version."""
+        have = {r[1] for r in c.execute("PRAGMA table_info(catalog)")}
+        for col, decl in (
+            ("nas_state", "TEXT"),  # NULL | 'modified' | 'missing' (work done on the NAS copy)
+            ("nas_mtime", "REAL"),
+            ("nas_size", "INTEGER"),
+            ("nas_quickxor", "TEXT"),
+            ("nas_seen_at", "TEXT"),
+        ):
+            if col not in have:
+                c.execute(f"ALTER TABLE catalog ADD COLUMN {col} {decl}")  # noqa: S608
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30, check_same_thread=False)

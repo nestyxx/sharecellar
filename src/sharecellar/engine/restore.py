@@ -6,6 +6,7 @@ import configparser
 import json
 import logging
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -68,8 +69,15 @@ def restore(
     catalog_id: int,
     *,
     rename_on_conflict: bool = False,
+    use_nas_version: bool = False,
     run_id: int | None = None,
 ) -> dict[str, Any]:
+    """Put an archived file back in SharePoint.
+
+    ``use_nas_version``: the file was worked on directly on the NAS, so its hash no longer matches
+    the catalog. Push *that* version (it is verified by hash after the upload, as always) and
+    date it with its real last-modification time on the NAS.
+    """
     t0 = time.monotonic()
     row = db.one("SELECT * FROM catalog WHERE id=?", (catalog_id,))
     if row is None:
@@ -83,9 +91,11 @@ def restore(
     if not src.is_file():
         raise RestoreError(f"archived file missing on the NAS: {src}")
     digest = quickxor_file(str(src))
-    if digest != row["quickxor"]:
+    edited = digest != row["quickxor"]
+    if edited and not use_nas_version:
         raise RestoreError(
-            "archived copy is corrupted (hash differs from the catalog); not restoring"
+            "archived copy is corrupted (hash differs from the catalog); not restoring. "
+            "If it was edited on the NAS on purpose, push the NAS version instead."
         )
     if getattr(graph, "read_only", True):
         raise RestoreError(
@@ -129,7 +139,10 @@ def restore(
     if got != digest:
         raise RestoreError("uploaded file does not match the archive (hash differs); stub kept")
     f = meta.get("file", {})
-    if f.get("modified"):
+    if edited:
+        nas_mtime = iso(datetime.fromtimestamp(src.stat().st_mtime, tz=UTC))
+        graph.set_file_times(drive, item["id"], f.get("created") or row["created"], nas_mtime)
+    elif f.get("modified"):
         graph.set_file_times(drive, item["id"], f.get("created"), f.get("modified"))
     if row["stub_item_id"]:
         try:
@@ -137,14 +150,21 @@ def restore(
         except GraphNotFound:
             pass
     db.execute(
-        "UPDATE catalog SET state='restored', restored_at=?, updated_at=? WHERE id=?",
+        "UPDATE catalog SET state='restored', restored_at=?, updated_at=?, nas_state=NULL "
+        "WHERE id=?",
         (iso(utcnow()), iso(utcnow()), catalog_id),
     )
     audit.write(
         "restored", run_id=run_id, mode="live", site=lib["site_url"], library=lib["name"],
-        path=row["orig_path"], item_id=item["id"], size=row["size"], quickxor=digest,
+        path=row["orig_path"], item_id=item["id"],
+        size=src.stat().st_size if edited else row["size"], quickxor=digest,
         modified=row["modified"], rule="restore", duration_ms=int((time.monotonic() - t0) * 1000),
-        detail=f"new item id {item['id']}; NAS copy kept",
+        detail=(
+            f"new item id {item['id']}; NAS copy kept; pushed the version edited on the NAS "
+            f"(catalog hash {row['quickxor']} -> {digest})"
+            if edited
+            else f"new item id {item['id']}; NAS copy kept"
+        ),
     )  # fmt: skip
     return {"item_id": item["id"], "name": name, "path": row["orig_path"], "hash": digest}
 

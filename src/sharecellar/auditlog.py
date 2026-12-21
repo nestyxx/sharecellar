@@ -18,6 +18,7 @@ from .util import iso, utcnow
 
 ACTIONS = {
     "detected", "copied", "verified", "deleted", "stub_created", "restored", "error",
+    "nas_modified", "nas_missing",
 }  # fmt: skip
 # "skipped:<reason>" and "event:<name>" (runs, rules, logins, emergency stop...) are also valid.
 

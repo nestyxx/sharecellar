@@ -2,6 +2,15 @@
 
 All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
 
+## [0.1.2] - 2026-12-21
+
+### Added
+- Work on the NAS: archived files edited in place are detected (size/date, then hash), flagged "Modified on the NAS" and journaled; `nas_edits.mode` `manual` (push back from the UI) or `auto` (push back once left alone); pushed files are dated with their real last modification and the retention clock restarts. Restore a whole folder from the UI (preview, then confirm). See `docs/nas-edits.md`.
+- `testdata`: richer tree (creation date older than modification date, a working folder to pin, duplicates).
+
+### Fixed
+- The checked-out state is not reported by Graph delta (verified on a real tenant): the fake Graph now behaves the same and the archiver's live re-check is covered by a test.
+
 ## [0.1.1] - 2026-12-21
 
 ### Fixed
