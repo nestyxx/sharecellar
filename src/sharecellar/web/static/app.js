@@ -66,96 +66,38 @@ const I18N = {
     not_editable: "Cette instance n'a pas de fichier de configuration modifiable.",
     step_find: "Trouver le site", step_set: "Régler l'archivage", no_libs: "Aucune bibliothèque de documents trouvée sur ce site.",
   },
-  en: {
-    tagline: "SharePoint → NAS archiving",
-    overview: "Overview", explorer: "Explorer", catalog: "Catalog", journal: "Journal", rules: "Rules", plan: "Plan & authorization", settings: "Settings",
-    logout: "Sign out", login: "Sign in", username: "Username", password: "Password", signin: "Sign in",
-    setup: "First-time setup", setup_help: "No account exists yet. Enter the token printed in the container log, then create the administrator account.",
-    token: "Setup token", create: "Create account", pw_min: "at least 12 characters",
-    mode: "Mode", mode_dry: "Simulation: nothing is copied or deleted.", mode_copy: "Pilot: files are copied and verified to the NAS; SharePoint is never modified.",
-    mode_live: "Live: verified files are deleted from SharePoint.",
-    archived_files: "Archived files", freed: "Space freed", saving: "Estimated saving / month", next_run: "Next run",
-    run_now: "Run now", sync: "Refresh inventory", kill_on: "Emergency stop", kill_off: "Lift emergency stop",
-    killed: "EMERGENCY STOP ACTIVE: no further action will start.", running: "A task is running…",
-    sources: "SharePoint sites", files: "files", last_sync: "Inventory", never_synced: "not synced yet",
-    recent_runs: "Recent runs", jobs: "Requested actions", status: "Status", size: "Size", modified: "Modified",
-    name: "Name", actions: "Actions", search: "Search", state: "State", all: "All", path: "Path", library: "Library",
-    s_active: "active", s_archivable: "archivable", s_pinned: "pinned", s_archived: "archived", s_stub: "shortcut", s_stored: "copied (SharePoint intact)",
-    pin: "Never archive", unpin: "Remove pin", pinned_by: "Pinned via", retention_custom: "Custom retention…",
-    archive_now: "Archive now", restore: "Restore", open_sp: "Open in SharePoint",
-    nas_modified: "Modified on the NAS", nas_missing: "Missing on the NAS", push_nas: "Push the NAS version back",
-    confirm_push_nas: "This file was modified on the NAS. Push THIS version back to SharePoint (dated with its real last modification)?",
-    restore_folder: "Restore folder…", restore_folder_title: "Bring this folder back to SharePoint", restore_folder_none: "No archived file in this folder.",
-    restore_folder_count: "archived file(s)", restore_folder_edited: "of which modified on the NAS (their NAS version will be pushed back)",
-    nas_work: "Work done on the NAS", nas_work_modified: "modified on the NAS", nas_work_missing: "missing",
-    nas_mode_manual: "Manual push back", nas_mode_auto: "Automatic push back after", nas_minutes: "min",
-    retention_prompt: "Retention for this folder (e.g. 10y, 18m, 90d)",
-    confirm_archive: "Archive this file now?", confirm_restore: "Restore this file to SharePoint?",
-    queued: "Action queued.", dryrun_note: "Simulation mode: the action is recorded but nothing is changed.",
-    cancel: "Cancel", ok: "Confirm", close: "Close", delete: "Delete", save: "Save", saved: "Saved",
-    export_yaml: "Export as YAML", rule_kind: "Type", never: "Never archive", retention: "Retention", note: "Note",
-    rules_help: "Pinned folders are never archived; a retention period can be set folder by folder.",
-    verify: "Verify integrity", plan_title: "Archiving plan", plan_count: "files to archive", plan_skipped: "Excluded", plan_confirm: "Authorize deletions",
-    plan_confirm_help: "Deletions in SharePoint stay blocked until you authorize them here after reviewing this plan. Enter your password to confirm.",
-    confirmed: "Deletions authorized", not_confirmed: "Deletions not authorized", revoke: "Revoke authorization",
-    deletions_blocked: "The configuration does not allow deletions (mode 'live' and safety.allow_deletions are required in config.yaml).",
-    failed: "failed", retry: "Retry", none: "No result", loading: "Loading…", error: "Error", action: "Action", result: "Result",
-    when: "When", run: "Run", candidates: "Candidates", archived: "Archived", errors: "Errors", skipped: "Skipped",
-    theme_dark: "Dark theme", theme_light: "Light theme", language: "Language", change_pw: "Password", current_pw: "Current password", new_pw: "New password",
-    events: "Events", all_actions: "Everything", folder_empty: "Empty folder", old_files: "old", sync_started: "Task started.",
-    explorer_empty: "No site synced yet. Add a site in Settings, then refresh the inventory.",
-    only_nas_modified: "Modified on the NAS",
-    j_journal: "Journal", j_runs: "Runs", j_files: "Log files", journal_where: "Permanent journal, kept with the archive: never rotated or purged.",
-    logs_where: "Logs folder on the NAS", logs_help: "Readable text files: journal.log (everything that happens, day by day), runs.log (one line per run) and each run's detail in the runs folder.",
-    view: "View", download: "Download", file: "File", modified_on: "Modified",
-    s_sources: "SharePoint sites", s_general: "General", s_security: "Security and storage",
-    add_site: "Add a SharePoint site", edit: "Edit", site_label: "Display name", site_url: "SharePoint site address",
-    site_url_hint: "For example https://contoso.sharepoint.com/sites/Finance", find_site: "Find the site", pick_libs: "Libraries to archive",
-    nas_folder: "Folder on the NAS", nas_auto: "Automatic (root when there is one site, otherwise a folder named after the site)", nas_root: "At the root of the archive", nas_sub: "In a sub-folder",
-    nas_sub_name: "Sub-folder name", lib_folder: "Library sub-folder (empty = automatic)", site_retention: "Retention for this site", retention_inherit: "Inherits the general setting",
-    exclusions: "Exclusions (one per line, e.g. **/Templates/**)", will_land: "Files will be stored in", site_paused: "Paused", site_active: "Active",
-    confirm_remove_site: "Remove this site from the configuration? No file is deleted.", remove: "Remove", paused_help: "A paused site is neither synced nor archived.",
-    default_retention: "Default retention", retention_hint: "Time without modification before archiving: 90d, 18m, 5y…", schedule: "Schedule", custom: "Custom",
-    sch_daily2: "Every day at 2 am", sch_daily23: "Every day at 11 pm", sch_sat: "Saturdays at 3 am", sch_mon: "Mondays at 3 am", cron_hint: "Cron expression, container time",
-    nas_edits_title: "Files modified on the NAS", nas_edits_help: "If someone edits an archived file it is noticed. In manual mode you push it back on request; in automatic mode it goes back to SharePoint by itself once left alone.",
-    nas_manual: "Manual (on request)", nas_auto_mode: "Automatic", settle: "Push back after (minutes without change)", scan: "Check every (minutes)",
-    shortcuts_title: "Shortcuts", unc_prefix: "Network path of the archive", unc_hint: "What PCs see, for example \\\\NAS\\archives. Use a name or address the PCs can resolve.",
-    readonly_cfg: "These settings are changed in config.yaml on the NAS (deliberately outside the web UI).",
-    cfg_mode: "Mode", cfg_deletions: "Deletions allowed (config)", cfg_method: "Deletion method", cfg_root: "Archive folder (container)", cfg_sidecars: "Description files", cfg_logs: "Logs folder",
-    sidecar_hidden: "Hidden .sharecellar folder", sidecar_beside: "Next to each file", yes: "yes", no: "no",
-    settings_file: "Settings saved in /data/settings.yaml (web UI)", settings_cfg: "Settings read from config.yaml",
-    not_editable: "This instance has no editable configuration file.",
-    step_find: "Find the site", step_set: "Set up archiving", no_libs: "No document library found on this site.",
-  },
 };
 const ACTION_LABEL = {
   fr: { detected: "détecté", copied: "copié", verified: "vérifié", deleted: "supprimé", stub_created: "raccourci créé", restored: "restauré", error: "erreur", nas_modified: "modifié sur le NAS", nas_missing: "absent du NAS" },
-  en: { detected: "detected", copied: "copied", verified: "verified", deleted: "deleted", stub_created: "shortcut created", restored: "restored", error: "error", nas_modified: "modified on the NAS", nas_missing: "missing on the NAS" },
 };
 const EVENT_LABEL = {
   fr: { run_started: "passage démarré", run_finished: "passage terminé", service_started: "service démarré", login: "connexion", login_failed: "connexion refusée", user_created: "compte créé", password_changed: "mot de passe changé", deletions_confirmed: "suppressions autorisées", deletions_revoked: "autorisation retirée", emergency_stop: "arrêt d'urgence", emergency_stop_lifted: "arrêt d'urgence levé", restore_requested: "restauration demandée", rule_set: "règle enregistrée", config_changed: "configuration modifiée" },
-  en: { run_started: "run started", run_finished: "run finished", service_started: "service started", login: "sign-in", login_failed: "sign-in refused", user_created: "account created", password_changed: "password changed", deletions_confirmed: "deletions authorized", deletions_revoked: "authorization withdrawn", emergency_stop: "emergency stop", emergency_stop_lifted: "emergency stop lifted", restore_requested: "restore requested", rule_set: "rule saved", config_changed: "configuration changed" },
 };
 
-let LANG = localStorage.getItem("sc_lang") || "fr";
 let SESSION = null;
-const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
-const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL[LANG][a.slice(6)] || a.slice(6)) : a.startsWith("skipped:") ? (LANG === "fr" ? "ignoré : " : "skipped: ") + a.slice(8) : ACTION_LABEL[LANG][a] || a);
+const t = (k) => I18N.fr[k] || k;
+// « 5y » → « 5 ans », « 18m » → « 18 mois », « 90d » → « 90 jours » (affichage seulement).
+const retFr = (v) => { const m = /^(\d+)\s*([ymd])$/i.exec(v || ""); return m ? m[1] + " " + ({ y: +m[1] > 1 ? "ans" : "an", m: "mois", d: +m[1] > 1 ? "jours" : "jour" })[m[2].toLowerCase()] : (v || "—"); };
+const SKIP_FR = { pinned: "épinglé", checked_out: "extrait (en cours de modification)", modified_during_archive: "modifié pendant l'archivage", modified_since_detection: "modifié depuis la détection",
+  retention_label: "étiquette de rétention", retention_label_unreadable: "étiquette illisible", gone: "disparu de SharePoint", no_longer_eligible: "plus assez ancien", no_remote_hash: "sans empreinte SharePoint",
+  excluded_glob: "exclu par un motif", below_min_size: "trop petit", above_max_size: "trop volumineux", no_modified_date: "sans date de modification", stub: "raccourci ShareCellar", not_a_file: "pas un fichier" };
+const skipLabel = (k) => SKIP_FR[k] || k;
+const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)] || a.slice(6)) : a.startsWith("skipped:") ? "ignoré : " + skipLabel(a.slice(8)) : ACTION_LABEL.fr[a] || a);
 
 // ---------------------------------------------------------------- helpers
 const ic = (name, cls) => h("span", { class: "ms " + (cls || ""), "aria-hidden": "true" }, name);
 function applyTheme(th) { document.documentElement.dataset.theme = th; localStorage.setItem("sc_theme", th); }
 applyTheme(localStorage.getItem("sc_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+const LOGO_BODY = "M865.5,1074.3c-199,13.3-398.1,13.3-597.1,0c-112-7.5-201.3-96.7-208.8-208.8c-13.3-199-13.3-398.1,0-597.1c7.5-112,96.7-201.3,208.8-208.8c199-13.3,398.1-13.3,597.1,0c112,7.5,201.3,96.7,208.8,208.8c13.3,199,13.3,398.1,0,597.1C1066.8,977.5,977.5,1066.8,865.5,1074.3z";
+const LOGO_GLYPH = "M717,292.3c-47.4-35-107.4-53.9-171.8-48.4C422.1,254.3,323.3,354,314.1,477.2c-11.1,148.6,106.6,273,252.9,273c55.8,0,107.4-18.2,149.4-48.9c11.7-8.5,25.8-13.1,40.2-13.1h0c35.3,0,64-28.7,64-64v-77.7v-99.9v-77.7c0-35.3-28.7-64-64-64h-0.4C742.1,304.9,728.3,300.7,717,292.3z M566.9,650.3c-84.7,0-153.7-68.9-153.7-153.7s68.9-153.7,153.7-153.7c84.7,0,153.7,68.9,153.7,153.7S651.7,650.3,566.9,650.3z";
+// Même logo que les autres applications Arobase (arrondi + « a » blanc), aux couleurs de ShareCellar.
 const LOGO = () => {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 32 32"); svg.setAttribute("aria-hidden", "true");
-  for (const [tag, a] of [["rect", { x: 3, y: 4, width: 26, height: 7, rx: 2 }], ["rect", { x: 3, y: 13, width: 26, height: 7, rx: 2 }],
-    ["rect", { x: 3, y: 22, width: 26, height: 7, rx: 2 }], ["circle", { cx: 8, cy: 7.5, r: 1.2 }], ["circle", { cx: 8, cy: 16.5, r: 1.2 }], ["circle", { cx: 8, cy: 25.5, r: 1.2 }]]) {
-    const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
-    e.setAttribute("fill", tag === "circle" ? "currentColor" : "none"); if (tag === "rect") { e.setAttribute("stroke", "currentColor"); e.setAttribute("stroke-width", "1.8"); }
-    svg.append(e);
-  }
-  svg.style.color = "var(--brand)"; return svg;
+  svg.setAttribute("viewBox", "0 0 1133.9 1133.9"); svg.setAttribute("aria-hidden", "true");
+  const body = document.createElementNS(ns, "path"); body.setAttribute("d", LOGO_BODY); body.setAttribute("fill", "#0B6E8F");
+  const glyph = document.createElementNS(ns, "path"); glyph.setAttribute("d", LOGO_GLYPH); glyph.setAttribute("fill", "#fff");
+  glyph.setAttribute("transform", "translate(567 567) scale(1.3) translate(-566.987 -496.579)");
+  svg.append(body, glyph); return svg;
 };
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -179,7 +121,7 @@ const fmtSize = (n) => {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return (i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + u[i];
 };
-const loc = () => (LANG === "fr" ? "fr-FR" : "en-GB");
+const loc = () => "fr-FR";
 const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(loc()) : "");
 const fmtDateTime = (s) => (s ? new Date(s).toLocaleString(loc(), { dateStyle: "short", timeStyle: "medium" }) : "");
 const fmtShort = (s) => (s ? new Date(s).toLocaleString(loc(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
@@ -252,20 +194,23 @@ function shell(module, content) {
   const dark = document.documentElement.dataset.theme === "dark";
   root.replaceChildren(h("div", { class: "layout" },
     h("aside", { id: "sidebar" },
-      h("div", { class: "brand" }, LOGO(), h("div", {}, h("b", {}, "ShareCellar"), h("small", {}, t("tagline") + " · v" + SESSION.version))),
-      h("nav", { "aria-label": "Main" }, NAV.map((n) => !n ? h("div", { class: "nav-sep" }) :
+      h("div", { class: "brand" }, LOGO(), h("div", {}, h("b", {}, "ShareCellar"), h("small", {}, t("tagline")))),
+      h("nav", { "aria-label": "Navigation principale" }, NAV.map((n) => !n ? h("div", { class: "nav-sep" }) :
         h("a", { class: "sidebar-link m-" + n[0], href: "#/" + n[0], "aria-current": n[0] === cur ? "page" : null }, ic(n[1]), h("span", { class: "lbl" }, t(n[0])),
           BADGES[n[0]] ? h("span", { class: "pastille" }, BADGES[n[0]]) : null))),
       h("div", { class: "sidebar-foot" },
         h("div", { class: "row" }, h("span", { class: "mode " + SESSION.mode, title: t("mode") }, SESSION.mode.toUpperCase())),
         h("button", { class: "sidebar-link", onclick: () => { applyTheme(dark ? "light" : "dark"); render(); } }, ic(dark ? "light_mode" : "dark_mode"), h("span", { class: "lbl" }, dark ? t("theme_light") : t("theme_dark"))),
-        h("select", { id: "lang", "aria-label": t("language"), onchange: (e) => { LANG = e.target.value; localStorage.setItem("sc_lang", LANG); render(); } },
-          h("option", { value: "fr", selected: LANG === "fr" }, "Français"), h("option", { value: "en", selected: LANG === "en" }, "English")),
         h("button", { class: "sidebar-link", onclick: safe(changePassword), title: t("change_pw") }, h("span", { class: "avatar" }, SESSION.user.slice(0, 2)), h("span", { class: "lbl" }, SESSION.user)),
         h("button", { class: "sidebar-link", onclick: safe(async () => { await api("/logout", { method: "POST" }); SESSION = null; await boot(); }) }, ic("logout"), h("span", { class: "lbl" }, t("logout"))))),
-    h("main", { id: "main", tabindex: "-1", class: "m-" + module }, content)));
-  document.documentElement.lang = LANG;
+    h("main", { id: "main", tabindex: "-1", class: "m-" + module }, content, pageFoot())));
 }
+// Pied de page commun aux applications Arobase : mentions, version, outils.
+const pageFoot = () => h("footer", { class: "page-foot" },
+  h("p", {}, "© " + new Date().getFullYear() + " Arobase SAS · Licence Apache 2.0", h("span", { class: "sep" }, "·"),
+    h("a", { href: "https://github.com/nestyxx/sharecellar", target: "_blank", rel: "noopener", title: "Code source" }, "ShareCellar v" + SESSION.version)),
+  h("p", {}, "Interface conçue avec ", h("a", { href: "https://www.anthropic.com/claude", target: "_blank", rel: "noopener" }, "Claude"), " (Anthropic) et ",
+    h("a", { href: "https://fonts.google.com", target: "_blank", rel: "noopener" }, "Google Fonts"), "."));
 const pageHead = (title, sub, ...actions) => h("div", { class: "page-head" }, h("div", {}, h("h1", { class: "titre-separateur" }, title), sub ? h("p", { class: "muted" }, sub) : null), h("div", { class: "row" }, actions));
 const callout = (kind, icon, ...kids) => h("div", { class: "callout " + (kind || ""), role: kind === "bad" ? "alert" : null }, ic(icon), h("div", {}, kids));
 const tabBar = (tabs, current, onPick) => h("div", { class: "tab-bar", role: "tablist" }, tabs.map(([id, label, count]) =>
@@ -330,7 +275,7 @@ async function viewOverview() {
       o.running ? h("div", { class: "muted" }, t("running")) : null),
     h("div", { class: "grid" },
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("inventory_2", "sm"), t("archived_files")), h("div", { class: "val" }, fmtNum(st.files)), (o.states.stored || {}).files ? h("div", { class: "sub" }, fmtNum(o.states.stored.files) + " " + t("s_stored")) : null),
-      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("cloud_done", "sm"), t("freed")), h("div", { class: "val" }, fmtSize(o.freed_bytes)), h("div", { class: "sub" }, "≈ $" + o.monthly_saving_usd.toFixed(2) + " / " + (LANG === "fr" ? "mois" : "month"))),
+      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("cloud_done", "sm"), t("freed")), h("div", { class: "val" }, fmtSize(o.freed_bytes)), h("div", { class: "sub" }, "≈ $" + o.monthly_saving_usd.toFixed(2) + " / " + "mois")),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("schedule", "sm"), t("next_run")), h("div", { class: "val" }, o.next_run ? fmtShort(o.next_run) : "—"), h("div", { class: "sub" }, "cron " + o.schedule)),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("edit_document", "sm"), t("nas_work")), h("div", { class: "val" }, fmtNum(nasMod)),
         h("div", { class: "sub" }, t("nas_work_modified") + (o.nas_edits.missing ? " · " + o.nas_edits.missing + " " + t("nas_work_missing") : "") + " · " + (o.nas_edits.mode === "auto" ? t("nas_mode_auto") + " " + o.nas_edits.settle_minutes + " " + t("nas_minutes") : t("nas_mode_manual"))))),
@@ -345,7 +290,7 @@ async function viewOverview() {
         return h("div", { class: "lib", style: null },
           h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtNum(l.files) + " " + t("files"))),
           h("div", {}, h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(o, l.path || "/")), l.quota_total ? [bar, h("div", { class: "muted small" }, fmtSize(l.quota_used) + " / " + fmtSize(l.quota_total))] : null),
-          h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, l.retention || "—")),
+          h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.retention))),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived_files)), h("span", { class: "muted" }, " · " + fmtSize(l.archived_bytes))));
       }),
       h("div", { class: "site-head small muted" }, ic("sync", "sm"), l0(s).last_sync ? t("last_sync") + " : " + fmtDateTime(l0(s).last_sync) : t("never_synced"))))) :
@@ -412,7 +357,7 @@ function treeNode(libId, it) {
       li.setAttribute("aria-expanded", String(!open)); arrow.textContent = open ? "chevron_right" : "expand_more";
       childUl.hidden = open; if (!open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl); } }, arrow);
   const extra = it.folder && it.old_files ? h("span", { class: "muted small" }, " " + it.old_files + " " + t("old_files") + " · " + fmtSize(it.old_bytes)) : null;
-  const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, it.retention_rule) : null;
+  const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, retFr(it.retention_rule)) : null;
   const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, li); } }, ic("more_horiz"));
   const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, li); } },
     h("span", { class: "name" }, twisty, ic(it.folder ? "folder" : "description", it.folder ? "folder-ic" : ""), h("span", {}, it.name), extra, rule),
@@ -554,7 +499,7 @@ async function viewRules() {
   shell("rules", [pageHead(t("rules"), t("rules_help"),
     h("button", { onclick: safe(async () => { const y = await api("/rules/export"); const a = h("a", { href: URL.createObjectURL(new Blob([y], { type: "text/yaml" })), download: "sharecellar-rules.yaml" }); document.body.append(a); a.click(); a.remove(); }) }, ic("download", "sm"), t("export_yaml"))),
     rules.length ? tableOf([t("library"), t("path"), t("rule_kind"), t("note"), ""], rules.map((r) => h("tr", {}, h("td", {}, r.library), h("td", {}, h("span", { class: "pill-code" }, "/" + r.path)),
-      h("td", {}, r.kind === "never" ? h("span", { class: "badge b-pinned" }, t("never")) : h("span", { class: "badge b-archivable" }, t("retention") + " " + r.value)), h("td", { class: "muted" }, (r.note || "") + (r.created_by ? " (" + r.created_by + ")" : "")),
+      h("td", {}, r.kind === "never" ? h("span", { class: "badge b-pinned" }, t("never")) : h("span", { class: "badge b-archivable" }, t("retention") + " " + retFr(r.value))), h("td", { class: "muted" }, (r.note || "") + (r.created_by ? " (" + r.created_by + ")" : "")),
       h("td", { class: "num" }, h("button", { class: "danger", onclick: safe(async () => { await api("/rules/" + r.id, { method: "DELETE" }); render(); }) }, ic("delete", "sm"), t("delete")))))) : h("p", { class: "muted" }, t("none"))]);
 }
 
@@ -570,7 +515,7 @@ async function viewPlan() {
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, t("plan_count")), h("div", { class: "val" }, fmtNum(p.count)), h("div", { class: "sub" }, p.human)),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "ID"), h("div", { class: "val mono" }, p.plan_id.slice(0, 10)), h("div", { class: "sub" }, p.confirmed ? t("confirmed") : t("not_confirmed")))),
     !p.deletions_allowed ? h("div", { class: "stack" }, callout("warn", "lock", t("deletions_blocked"))) : null,
-    Object.keys(p.skipped).length ? [h("h3", {}, t("plan_skipped")), h("div", { class: "row" }, Object.entries(p.skipped).map(([k, v]) => h("span", { class: "card kpi", style: null }, h("span", { class: "muted" }, k + " "), h("strong", {}, v))))] : null,
+    Object.keys(p.skipped).length ? [h("h3", {}, t("plan_skipped")), h("div", { class: "row" }, Object.entries(p.skipped).map(([k, v]) => h("span", { class: "card kpi", style: null }, h("span", { class: "muted" }, skipLabel(k) + " "), h("strong", {}, v))))] : null,
     h("h3", {}, t("plan_title")), rows]);
 }
 
@@ -604,7 +549,7 @@ function settingsSources(S, host) {
     s.libraries.map((l) => h("div", { class: "lib" },
       h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtNum(l.files) + " " + t("files") : t("never_synced"))),
       h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(S, l.path)),
-      h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, l.effective_retention)),
+      h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.effective_retention))),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived || 0))))))))
     : callout("", "info", t("explorer_empty")));
 }
@@ -745,7 +690,6 @@ async function render() {
 }
 async function boot() {
   try { SESSION = await api("/session", { quiet: true }); } catch (e) { SESSION = { authenticated: false }; }
-  if (SESSION.language && !localStorage.getItem("sc_lang")) LANG = SESSION.language;
   render();
 }
 window.addEventListener("hashchange", render);

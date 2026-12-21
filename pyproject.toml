@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sharecellar"
-version = "0.2.0"
-description = "Archive old SharePoint files to a NAS (cold storage), verify the copy, free the quota, leave a shortcut behind."
+version = "0.3.0"
+description = "Archive les anciens fichiers SharePoint sur un NAS (stockage froid), vérifie la copie, libère le quota et laisse un raccourci."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"

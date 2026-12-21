@@ -120,7 +120,13 @@ a { color: var(--brand); }
 .who { display: flex; align-items: center; gap: .6rem; padding: .4rem .35rem; font-size: .82rem; color: var(--slate); }
 .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--surface); display: flex; align-items: center;
   justify-content: center; font-size: .72rem; font-weight: 600; flex-shrink: 0; text-transform: uppercase; }
-main { flex: 1; min-width: 0; max-width: 1280px; margin: 0 auto; padding: 1.75rem 2rem 4rem; width: 100%; }
+main { flex: 1; min-width: 0; max-width: 1280px; margin: 0 auto; padding: 1.75rem 2rem 1rem; width: 100%; display: flex; flex-direction: column; }
+main > :not(.page-foot) { flex-shrink: 0; }
+.page-foot { margin-top: auto; padding-top: 2.5rem; font-size: .75rem; color: var(--slate); line-height: 1.7; }
+.page-foot p { margin: 0; }
+.page-foot a { color: inherit; text-decoration: underline; text-decoration-color: var(--slate-200); text-underline-offset: 2px; }
+.page-foot a:hover { color: var(--brand); }
+.page-foot .sep { margin: 0 .45rem; opacity: .5; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; }
 .page-head p { margin: .35rem 0 0; }
 h1.titre-separateur { position: relative; padding-bottom: .6rem; }
@@ -161,7 +167,8 @@ button:hover, .btn:hover { background: color-mix(in srgb, var(--ink) 8%, var(--s
 button.primary, .btn.primary { background: var(--ink); color: var(--surface); border-color: transparent; }
 button.primary:hover { background: color-mix(in srgb, var(--ink) 85%, var(--surface)); }
 button.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--surface)); }
-button.icon { padding: .3rem; border-color: transparent; background: none; color: var(--slate); }
+button.icon { width: 2rem; height: 2rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: none; color: var(--slate); }
+button.icon .ms { font-size: 20px; }
 button.icon:hover { background: var(--slate-100); color: var(--ink); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -248,7 +255,7 @@ tr.is-event td { background: color-mix(in srgb, var(--accent) 4%, var(--surface)
 .tree-card { border: 1px solid var(--slate-100); border-radius: 8px; overflow: hidden; }
 ul.tree, ul.tree ul { list-style: none; margin: 0; padding: 0; }
 ul.tree ul { padding-left: 1.5rem; border-left: 1px solid var(--slate-100); margin-left: 1.1rem; }
-.node, .tree-head { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 6rem 11rem 2.4rem; gap: .5rem; align-items: center; padding: .32rem .75rem; }
+.node, .tree-head { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 6rem 8rem 2rem; gap: 1rem; align-items: center; padding: .32rem .75rem; }
 .node { border-bottom: 1px solid var(--slate-100); font-size: .86rem; }
 .node:hover { background: var(--slate-50); }
 .node .name { display: flex; align-items: center; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
@@ -258,7 +265,7 @@ ul.tree ul { padding-left: 1.5rem; border-left: 1px solid var(--slate-100); marg
 .node .twisty.leaf { visibility: hidden; }
 .tree-head { font-family: var(--font-display); font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
   background: color-mix(in srgb, var(--accent) 9%, var(--surface)); color: color-mix(in srgb, var(--accent) 65%, var(--mix-fg)); border-bottom: 1px solid color-mix(in srgb, var(--accent) 28%, var(--surface)); }
-@media (max-width: 760px) { .node, .tree-head { grid-template-columns: minmax(0, 1fr) 7rem 2.4rem; }
+@media (max-width: 760px) { .node, .tree-head { grid-template-columns: minmax(0, 1fr) 7rem 2rem; }
   .node > :nth-child(2), .node > :nth-child(3), .tree-head > :nth-child(2), .tree-head > :nth-child(3) { display: none; } }
 
 .menu { position: fixed; z-index: 50; background: var(--surface); border: 1px solid var(--slate-200); border-radius: 8px; min-width: 16rem; padding: .3rem; box-shadow: 0 6px 20px rgba(22, 35, 63, .12); }

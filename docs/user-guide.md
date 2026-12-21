@@ -1,65 +1,62 @@
-# User guide — the ShareCellar web interface
+# Guide utilisateur — l'interface web ShareCellar
 
-*Version française : [fr/user-guide.md](fr/user-guide.md)*
+Pour les personnes qui utilisent l'interface chez le client.
 
-For the people who use the interface at the customer's site.
+## 1. À quoi ça sert ?
 
-## 1. What it does
+SharePoint garde vos documents de travail. Ceux que **plus personne n'a modifiés depuis plusieurs années** (3 ans par défaut)
+sont déplacés automatiquement, de nuit, vers le serveur de stockage de votre entreprise (le NAS). À la place du fichier,
+SharePoint garde un petit **raccourci** qui porte le même nom suivi de « (archivé) ». L'interface vous permet de **garder la
+main** : « ce dossier, on ne l'archive jamais », retrouver un fichier archivé, le remettre dans SharePoint, régler les paramètres.
 
-SharePoint keeps your working documents. Files that **nobody has modified for several years** (3 by default) are moved
-automatically, overnight, to your company's storage server (the NAS). SharePoint keeps a small **shortcut** with the same
-name followed by "(archivé)". The interface lets you stay in control: "never archive this folder", find an archived file,
-put it back in SharePoint, change settings.
+## 2. Se connecter
 
-## 2. Signing in
+Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fournie par votre prestataire, par exemple
+`http://nas-client:8080`. Il n'existe **aucun compte par défaut** : demandez la création du vôtre à votre administrateur
+(mot de passe de 12 caractères minimum). L'interface n'est **pas accessible depuis Internet**, c'est voulu. En bas à gauche :
+thème sombre/clair, changement de mot de passe (cliquez sur votre nom), déconnexion.
 
-Open the address your IT provider gave you (for example `http://nas-client:8080`) from a computer **on the company
-network or VPN**. There is **no default account**: ask your administrator to create yours (12+ characters). The interface
-is not reachable from the Internet, by design. In the lower-left corner: dark/light theme, language, password change
-(click your name), sign out.
+## 3. Le bandeau de mode (Vue d'ensemble)
 
-## 3. Mode banner (Overview)
+**DRY-RUN** : simulation, rien n'est copié ni supprimé · **COPY** : fichiers copiés et vérifiés sur le NAS, SharePoint intact ·
+**LIVE** : les fichiers vérifiés sont supprimés de SharePoint et remplacés par un raccourci.
 
-**DRY-RUN**: simulation, nothing is copied or deleted · **COPY**: files copied and verified to the NAS, SharePoint
-untouched · **LIVE**: verified files are deleted from SharePoint and replaced by a shortcut.
+## 4. Les pages
 
-## 4. The pages
-
-| Page | What you do there |
+| Page | Ce qu'on y fait |
 |---|---|
-| **Overview** | Mode, archived files, space freed, next run, work done on the NAS, one card per SharePoint site (NAS folder, retention, quota), recent runs. Buttons: *Run now*, *Refresh inventory*, *Emergency stop* |
-| **Explorer** | Browse a library. Status per item: **active** (the arrow shows when it becomes archivable), **archivable**, **pinned** (never archived), **archived**. Right-click or `⋯`: *Never archive*, *Custom retention…*, *Archive now*, *Restore*, *Restore folder…*, *Open in SharePoint* |
-| **Catalog** | Every file ShareCellar knows about. Filters: archived, **modified on the NAS**, copied, failed, skipped. Search by name or path. *Restore*, *Push the NAS version back*, *Retry* |
-| **Journal** | *Journal*: every action, filterable. *Runs*: one line per run. *Log files*: the plain-text files stored on the NAS (`logs/`), to view or download. *Verify integrity* proves the journal was not altered |
-| **Rules** | Your pins and per-folder retentions; export as YAML |
-| **Plan & authorization** | What would be archived at the next run. Deletions in SharePoint stay blocked until an administrator authorizes them here (password required) |
-| **Settings** | See below |
+| **Vue d'ensemble** | Mode, fichiers archivés, espace libéré, prochain passage, travail fait sur le NAS, une carte par site SharePoint (dossier du NAS, rétention, quota), derniers passages. Boutons : *Lancer maintenant*, *Actualiser l'inventaire*, *Arrêt d'urgence* |
+| **Explorateur** | Parcourir une bibliothèque. Statut de chaque élément : **actif** (la flèche indique quand il deviendra archivable), **archivable**, **épinglé** (jamais archivé), **archivé**. Clic droit ou `⋯` : *Ne jamais archiver*, *Rétention personnalisée…*, *Archiver maintenant*, *Restaurer*, *Remonter le dossier…*, *Ouvrir dans SharePoint* |
+| **Catalogue** | Tous les fichiers connus de ShareCellar. Filtres : archivés, **modifiés sur le NAS**, copiés, en échec, ignorés. Recherche par nom ou chemin. *Restaurer*, *Remonter la version du NAS*, *Réessayer* |
+| **Journal** | *Journal* : toutes les actions, filtrables. *Passages* : une ligne par passage. *Fichiers de logs* : les fichiers texte stockés sur le NAS (`logs/`), à afficher ou télécharger. *Vérifier l'intégrité* prouve que le journal n'a pas été modifié |
+| **Règles** | Vos épinglages et rétentions par dossier ; export en YAML |
+| **Plan & autorisation** | Ce qui serait archivé au prochain passage. Les suppressions dans SharePoint restent **bloquées** tant qu'un administrateur ne les a pas autorisées ici (mot de passe demandé) |
+| **Paramètres** | Voir ci-dessous |
 
-## 5. Settings
+## 5. Les paramètres
 
-- **SharePoint sites**: the list of archived sites with their libraries, NAS folder, retention and last inventory.
-  *Add a SharePoint site* → paste the address → *Find the site* → tick the libraries, choose the NAS folder (automatic,
-  root, sub-folder) and the retention → the preview shows the exact path on the NAS → *Save*. A switch pauses a site;
-  *Edit* changes it; the bin removes it from the configuration (not possible while it holds archived files).
-- **General**: default retention, schedule (daily, weekly or a cron expression), what to do when a file is edited on the
-  NAS (manual or automatic push back), network path used in shortcuts (`\\NAS\archives`).
-- **Security and storage**: read-only view of what is fixed in `config.yaml` (mode, deletions allowed, deletion
-  method, archive folder, logs folder).
+- **Sites SharePoint** : la liste des sites archivés avec leurs bibliothèques, le dossier du NAS, la rétention et le dernier
+  inventaire. *Ajouter un site SharePoint* → coller l'adresse → *Rechercher le site* → cocher les bibliothèques, choisir le dossier du NAS
+  (automatique, racine, sous-dossier) et la rétention → l'aperçu affiche le chemin exact sur le NAS → *Enregistrer*. Un interrupteur met un
+  site en pause ; *Modifier* le change ; la corbeille le retire de la configuration (impossible tant qu'il contient des fichiers archivés).
+- **Général** : rétention par défaut, planification (quotidienne, hebdomadaire ou expression cron), que faire quand un fichier est modifié
+  sur le NAS (remontée manuelle ou automatique), chemin réseau utilisé dans les raccourcis (`\\NAS\archives`).
+- **Sécurité et stockage** : vue en lecture seule de ce qui est fixé dans `config.yaml` (mode, suppressions autorisées, méthode de
+  suppression, dossier d'archive, dossier des logs).
 
-Everything saved here applies immediately, no restart. See [layout-and-logs.md](layout-and-logs.md).
+Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Voir [layout-and-logs.md](layout-and-logs.md).
 
-## 6. Finding and opening an archived file
+## 6. Retrouver et ouvrir un fichier archivé
 
-In SharePoint, search the name and double-click `Name (archivé).url`: the file opens from the NAS — **on Windows PCs on
-the company network/VPN only** (not browser-only, Teams, Mac or phone). In ShareCellar: **Catalog**, search by name or
-path, **Restore** to put it back. You can also browse `\\NAS\archives` directly: the files are there, in their
-original folders. Archived content is no longer found by SharePoint search or Copilot.
+Dans SharePoint, cherchez le nom puis **double-cliquez** sur `Nom du fichier (archivé).url` : le fichier s'ouvre depuis le NAS —
+**sur un poste Windows relié au réseau de l'entreprise ou au VPN uniquement** (pas depuis le navigateur seul, Teams, un Mac ou un
+téléphone). Dans ShareCellar : **Catalogue**, recherche par nom ou chemin, **Restaurer** pour le remettre dans SharePoint. Vous pouvez
+aussi parcourir `\\NAS\archives` directement : les fichiers y sont, dans leurs dossiers d'origine. Le contenu archivé n'est plus trouvé par
+la recherche SharePoint ni par Copilot.
 
-## 7. Good practice
+## 7. Bonnes pratiques
 
-- Pin working folders and anything under a legal retention obligation **before** LIVE mode.
-- Do not rename or move the `(archivé).url` shortcuts.
-- Edited a file on the NAS? ShareCellar notices (*Catalog → Modified on the NAS*) and pushes it back, see
-  [nas-edits.md](nas-edits.md).
-- A failed file: *Catalog → Failed → Retry*, or contact your IT provider with the run number. The run detail is in
-  `logs/runs/`.
+- Épinglez les **dossiers de travail** et ceux soumis à une **obligation de conservation** avant le passage en mode LIVE.
+- Ne renommez pas et ne déplacez pas les raccourcis `(archivé).url`.
+- Un fichier modifié sur le NAS ? ShareCellar le détecte (*Catalogue → Modifiés sur le NAS*) et le remonte, voir [nas-edits.md](nas-edits.md).
+- Un fichier « en échec » ? *Catalogue → En échec → Réessayer*, ou contactez votre prestataire avec le numéro du passage. Le détail est dans `logs/runs/`.

@@ -1,70 +1,78 @@
-# Changelog
+# Journal des versions
 
-All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
+Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
+
+## [0.3.0] - 2026-12-21
+
+### Modifié
+- **Tout en français** : interface web, journaux (`logs/`), documentation, README, SECURITY, CONTRIBUTING et ce journal des versions. Le sélecteur de langue et les versions anglaises sont supprimés ; la clé `web.language` est conservée mais ignorée.
+- Logo et icône du navigateur identiques à ceux des autres applications Arobase (« a » blanc sur fond arrondi, aux couleurs de ShareCellar).
+- Pied de page à la manière de WebGest : mentions, version de ShareCellar, crédits. La version n'est plus dans l'en-tête du menu.
+- Explorateur : bouton « ⋯ » de largeur fixe, colonnes mieux espacées.
+- Sur le site de test, `testdata` génère désormais de **vrais** fichiers Word, Excel, PDF, JPEG et texte (ouvrables) au lieu d'octets aléatoires.
 
 ## [0.2.0] - 2026-12-21
 
-### Changed (breaking layout change)
-- **Flat archive layout.** Files are written at the **root** of the archive folder, in their original SharePoint structure.
-  A site/library sub-folder is added only when several sites or libraries are archived (overridable with `folder` on a site or library). Existing archives keep the paths recorded in the catalog.
-- **Readable logs in `<archive>/logs/`**: `journal.log` (human-readable, day by day, FR/EN), `runs.log` (one line per run), `runs/<date>_run-N.log`, plus the hash-chained `journal.jsonl`. The old `_ShareCellar/journal/` (or `data/audit`) content is migrated automatically at first start, chain intact.
-- Per-file metadata moves to a hidden `.sharecellar/metadata/` folder (temporary downloads in `.sharecellar/tmp/`); `destination.sidecars: beside` restores the old `<name>.scmeta.json` next to each file.
-- Web interface redesigned in the WebGest visual language (flat, accent per module, dark theme, mobile layout).
-- `/api/overview` and the interface show one card per SharePoint site with its NAS folder, retention and archived volume.
+### Modifié (changement d'arborescence)
+- **Arborescence à plat.** Les fichiers sont écrits à la **racine** du dossier d'archive, dans leur structure SharePoint d'origine. Un sous-dossier site/bibliothèque n'est ajouté que si plusieurs sites ou bibliothèques sont archivés (modifiable avec `folder` sur un site ou une bibliothèque). Les archives existantes gardent les chemins enregistrés dans le catalogue.
+- **Journaux lisibles dans `<archive>/logs/`** : `journal.log` (lisible, jour par jour), `runs.log` (une ligne par passage), `runs/<date>_run-N.log`, et le `journal.jsonl` chaîné. L'ancien contenu de `_ShareCellar/journal/` (ou `data/audit`) est migré automatiquement au premier démarrage, chaîne intacte.
+- Les métadonnées de chaque fichier passent dans un dossier caché `.sharecellar/metadata/` (téléchargements temporaires dans `.sharecellar/tmp/`) ; `destination.sidecars: beside` rétablit l'ancien `<nom>.scmeta.json` à côté de chaque fichier.
+- Interface web refaite dans le langage visuel de WebGest (à plat, accent par module, thème sombre, version mobile).
+- `/api/overview` et l'interface affichent une carte par site SharePoint avec son dossier NAS, sa rétention et le volume archivé.
 
-### Added
-- **Settings page** (web): add a SharePoint site (address lookup, library picker, NAS folder choice, retention, exclusions, live path preview and collision check), pause/edit/remove sites, default retention, schedule (presets or cron), NAS-edit behaviour, shortcut network path. Applied without restart; stored in `/data/settings.yaml` (layered over `config.yaml`; mode and safety stay in `config.yaml`).
-- `sites[].label`, `sites[].enabled`, `sites[].folder`, `libraries[].folder`, `destination.sidecars` options; layout validation that refuses libraries sharing or nesting NAS folders.
-- Log files viewer/downloader in the *Journal* page; `/api/settings*` and `/api/logs*` endpoints.
-- Documentation in French (`docs/fr/`, `README.fr.md`, `SECURITY.fr.md`, `CONTRIBUTING.fr.md`), user guide and layout/logs guide.
+### Ajouté
+- **Page Paramètres** (web) : ajouter un site SharePoint (recherche par adresse, choix des bibliothèques, dossier NAS, rétention, exclusions, aperçu du chemin et contrôle des collisions), mettre en pause, modifier, retirer, rétention par défaut, planification (préréglages ou cron), comportement des modifications faites sur le NAS, chemin réseau des raccourcis. Appliqué sans redémarrage ; stocké dans `/data/settings.yaml` (superposé à `config.yaml` ; le mode et les garde-fous restent dans `config.yaml`).
+- Options `sites[].label`, `sites[].enabled`, `sites[].folder`, `libraries[].folder`, `destination.sidecars` ; contrôle de l'arborescence qui refuse deux bibliothèques dans le même dossier NAS ou imbriquées.
+- Visionneuse et téléchargement des fichiers de logs dans la page *Journal* ; routes `/api/settings*` et `/api/logs*`.
+- Guide utilisateur et guide de l'arborescence et des journaux.
 
-### Removed
-- The GitHub wiki sources (`docs/wiki/`) and the wiki sync workflow: documentation lives in `docs/` (EN) and `docs/fr/` (FR).
+### Supprimé
+- Les sources du wiki GitHub (`docs/wiki/`) et le workflow de synchronisation : la documentation vit dans `docs/` et dans le wiki Outline.
 
 ## [0.1.5] - 2026-12-21
 
-### Fixed
-- `confirm-deletions` crashed inside a container whose uid has no passwd entry (Synology service accounts).
-- `sharecellar restore` now pushes the NAS-edited version of a file edited on the NAS, like the web UI does, instead of refusing.
+### Corrigé
+- `confirm-deletions` plantait dans un conteneur dont l'uid n'a pas d'entrée passwd (comptes de service Synology).
+- `sharecellar restore` remonte désormais la version modifiée sur le NAS d'un fichier édité sur le NAS, comme l'interface web, au lieu de refuser.
 
 ## [0.1.4] - 2026-12-21
 
-### Fixed
-- **Safety:** a file copied earlier (copy mode, or an interrupted run) was deleted without re-checking the rules. A folder pinned ("never archive"), a longer retention, a Purview label applied after the copy, were all ignored at deletion time. The decision rules are now re-applied right before each deletion; the NAS copy is removed and the file is skipped.
+### Corrigé
+- **Sécurité :** un fichier copié plus tôt (mode copie, ou passage interrompu) était supprimé sans revérifier les règles. Un dossier épinglé (« ne jamais archiver »), une rétention plus longue ou une étiquette Purview posée après la copie étaient ignorés au moment de la suppression. Les règles de décision sont maintenant réappliquées juste avant chaque suppression ; la copie du NAS est retirée et le fichier ignoré.
 
 ## [0.1.3] - 2026-12-21
 
-### Fixed
-- **Safety:** a file checked out in SharePoint was never recognised as such: Graph returns the `publication` facet neither in delta nor in a plain item read (found on the first real test site). `get_item` now selects it explicitly, and the deletion step re-checks it right before deleting (the verified copy on the NAS is removed and the file is skipped).
+### Corrigé
+- **Sécurité :** un fichier extrait (verrouillé) dans SharePoint n'était jamais reconnu : Graph ne renvoie la facette `publication` ni dans le delta ni dans une lecture simple (constaté sur le premier vrai site de test). `get_item` la demande désormais explicitement, et l'étape de suppression revérifie juste avant de supprimer (la copie vérifiée sur le NAS est retirée et le fichier ignoré).
 
 ## [0.1.2] - 2026-12-21
 
-### Added
-- Work on the NAS: archived files edited in place are detected (size/date, then hash), flagged "Modified on the NAS" and journaled; `nas_edits.mode` `manual` (push back from the UI) or `auto` (push back once left alone); pushed files are dated with their real last modification and the retention clock restarts. Restore a whole folder from the UI (preview, then confirm). See `docs/nas-edits.md`.
-- `testdata`: richer tree (creation date older than modification date, a working folder to pin, duplicates).
+### Ajouté
+- Travail sur le NAS : les fichiers archivés modifiés sur place sont détectés (taille/date, puis empreinte), signalés « Modifié sur le NAS » et journalisés ; `nas_edits.mode` `manual` (remontée depuis l'interface) ou `auto` (remontée une fois le fichier laissé tranquille) ; les fichiers remontés gardent leur vraie date de dernière modification et la rétention repart de zéro. Restauration d'un dossier entier depuis l'interface (aperçu puis confirmation). Voir `docs/nas-edits.md`.
+- `testdata` : arborescence plus riche (date de création antérieure à la modification, dossier de travail à épingler, doublons).
 
-### Fixed
-- The checked-out state is not reported by Graph delta (verified on a real tenant): the fake Graph now behaves the same and the archiver's live re-check is covered by a test.
+### Corrigé
+- L'état « extrait » n'est pas signalé par le delta Graph (vérifié sur un vrai tenant) : le faux Graph se comporte désormais de la même façon et la revérification de l'archiveur est couverte par un test.
 
 ## [0.1.1] - 2026-12-21
 
-### Fixed
-- Inventory: path reconstruction was quadratic on large libraries (a 180 000-item site kept one CPU busy for hours after the crawl). Paths are now computed in linear time; regression tests added.
+### Corrigé
+- Inventaire : la reconstruction des chemins était quadratique sur les grosses bibliothèques (un site de 180 000 éléments occupait un processeur pendant des heures après l'exploration). Les chemins sont maintenant calculés en temps linéaire ; tests de non-régression ajoutés.
 
 ## [0.1.0] - 2026-12-21
 
-### Added
-- Permanent journal stored next to the archive (`<archive>/_ShareCellar/journal/`), with event lines for runs, rule changes, logins, emergency stop, confirmations and service starts (with the version); downloadable (`.log`, `.jsonl`) from the web UI.
-- Web UI restyled in the internal "Obsidian" design (side menu, flat cards, Material Symbols, self-hosted fonts, light/dark theme).
-- `docker-compose.autoupdate.yml` (Watchtower, opt-in by label) and `docs/updates.md` (automatic updates, pinning, rollback).
-- Entra script: `-UseDeviceCode` and `-AccessToken`; fixed a variable that shadowed the `-Role` parameter.
-- Archiving engine: delta-based inventory, per-file resumable state machine (detected → downloading → verified → stored → deleted → archived), streaming ranged download, quickXorHash verification, atomic placement with sidecar metadata, ETag-conditional deletion, shortcut creation, verified restore.
-- Modes `dry-run` (default), `copy` (pilot) and `live`, with two-key gate and first-deletion confirmation.
-- Append-only, hash-chained audit journal (JSONL + readable log) and `audit-verify`.
-- CLI: `auth-check`, `sync`, `audit` (CSV + HTML), `plan`, `run`, `confirm-deletions`, `restore`, `status`, `stop`/`resume`, `user`, `serve`, `demo`, `testdata`.
-- Web UI (FR/EN): tree explorer with statuses, pin ("never archive"), per-folder retention, archive now, restore, catalog search, journal, plan and authorization, emergency stop. LAN-only, local accounts, no default password.
-- Docker image (amd64 + arm64), compose and config examples, GitHub Actions (tests, lint, secret scan, image, wiki sync), PowerShell script for the Entra app (read-only grant by default).
-- In-memory Graph double and demo mode; 65 automated tests including crash recovery.
+### Ajouté
+- Journal permanent stocké à côté de l'archive (`<archive>/_ShareCellar/journal/`), avec des lignes d'événement pour les passages, changements de règles, connexions, arrêt d'urgence, confirmations et démarrages du service (avec la version) ; téléchargeable (`.log`, `.jsonl`) depuis l'interface.
+- Interface web au style interne « Obsidian » (menu latéral, cartes à plat, Material Symbols, polices embarquées, thème clair/sombre).
+- `docker-compose.autoupdate.yml` (Watchtower, activé par étiquette) et `docs/updates.md` (mises à jour automatiques, version figée, retour arrière).
+- Script Entra : `-UseDeviceCode` et `-AccessToken` ; correction d'une variable qui masquait le paramètre `-Role`.
+- Moteur d'archivage : inventaire par delta, machine à états reprenable par fichier (détecté → téléchargement → vérifié → stocké → supprimé → archivé), téléchargement en flux par plages, vérification quickXorHash, dépôt atomique avec métadonnées, suppression conditionnée à l'ETag, création du raccourci, restauration vérifiée.
+- Modes `dry-run` (par défaut), `copy` (pilote) et `live`, avec double verrou et confirmation de la première suppression.
+- Journal d'audit en ajout seul, chaîné par hachage (JSONL + version lisible) et `audit-verify`.
+- CLI : `auth-check`, `sync`, `audit` (CSV + HTML), `plan`, `run`, `confirm-deletions`, `restore`, `status`, `stop`/`resume`, `user`, `serve`, `demo`, `testdata`.
+- Interface web : explorateur en arbre avec statuts, épinglage (« ne jamais archiver »), rétention par dossier, archiver maintenant, restaurer, recherche dans le catalogue, journal, plan et autorisation, arrêt d'urgence. Réseau local uniquement, comptes locaux, aucun mot de passe par défaut.
+- Image Docker (amd64 + arm64), exemples compose et config, GitHub Actions (tests, lint, contrôle de secrets, image, synchronisation du wiki), script PowerShell pour l'application Entra (accès en lecture seule par défaut).
+- Faux Graph en mémoire et mode démonstration ; 65 tests automatisés dont la reprise après plantage.
 
-### Not yet validated
-- Everything against a real tenant (see docs/testing.md): `.url` shortcut behaviour, `permanentDelete` under `Sites.Selected`, `retentionLabel` access, quickXorHash equality on real files, quota effect.
+### Pas encore validé
+- Tout contre un vrai tenant (voir docs/testing.md) : comportement des raccourcis `.url`, `permanentDelete` sous `Sites.Selected`, accès à `retentionLabel`, égalité quickXorHash sur de vrais fichiers, effet sur le quota.

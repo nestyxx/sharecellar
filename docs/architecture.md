@@ -1,60 +1,60 @@
-# Architecture and decisions
+# Architecture et décisions
 
-*Version française : [fr/architecture.md](fr/architecture.md)*
+## Pile : Python 3.12 + FastAPI + httpx + SQLite
 
-## Stack: Python 3.12 + FastAPI + httpx + SQLite
-
-| Criterion | Decision |
+| Critère | Décision |
 |---|---|
-| Maintainability / contributions | Python is the most approachable language for the sysadmins and MSPs who will tweak this. One code base for engine, API and UI. |
-| Performance on a small NAS | The work is network- and disk-bound, not CPU-bound. Streaming `httpx`, ranged downloads and a block-folding quickXorHash (big-int XOR, ~C speed) are enough. |
-| Image size | `python:3.12-slim` + a few wheels ≈ 150 MB. Larger than a Go binary, irrelevant for a NAS. Multi-arch (amd64 + arm64) via buildx. |
-| State | SQLite in WAL mode with `synchronous=FULL`: every state transition is durable before the next side effect. |
-| Front end | Vanilla JS single page, no build step, no CDN, strict CSP. Untrusted text (file names) only through `textContent`. The REST API is separate from the engine, so the UI can be replaced. |
-| Graph access | Direct Microsoft Graph with MSAL (certificate or secret). No rclone: we need delta, ETags, `If-Match`, retention labels, permanent delete. |
+| Maintenabilité / contributions | Python est le langage le plus accessible pour les administrateurs et MSP qui voudront l'adapter. Une seule base de code pour le moteur, l'API et l'interface. |
+| Performance sur un petit NAS | Le travail est limité par le réseau et le disque, pas par le processeur. `httpx` en flux, téléchargements par plages et un quickXorHash par blocs (XOR sur grands entiers, vitesse quasi C) suffisent. |
+| Taille de l'image | `python:3.12-slim` + quelques wheels ≈ 150 Mo. Plus gros qu'un binaire Go, sans importance sur un NAS. Multi-architecture (amd64 + arm64) via buildx. |
+| État | SQLite en mode WAL avec `synchronous=FULL` : chaque transition d'état est durable avant l'effet de bord suivant. |
+| Interface | Une page en JS natif, sans étape de build, sans CDN, CSP stricte. Le texte non fiable (noms de fichiers) ne passe que par `textContent`. L'API REST est séparée du moteur : l'interface est remplaçable. |
+| Accès Graph | Microsoft Graph direct avec MSAL (certificat ou secret). Pas de rclone : il nous faut le delta, les ETags, `If-Match`, les étiquettes de rétention, la suppression définitive. |
 
 ## Modules
 
 ```
 sharecellar/
-  config.py       YAML → pydantic (readable errors)           graph/api.py     the Graph surface the engine uses
-  db.py           SQLite schema                                graph/client.py  real HTTP (retry, read-only guard, ranged reads)
-  auditlog.py     append-only, hash-chained journal            graph/auth.py    Entra client credentials
-  quickxorhash.py streaming QuickXorHash                       testing/         in-memory FakeGraph + demo
-  engine/inventory.py  delta crawl → local inventory           service.py       scheduler, job queue, run lock
-  engine/planner.py    rules, pins, candidates, plan           web/             REST API + static UI
-  engine/archiver.py   per-file state machine                  cli.py           commands
-  engine/restore.py    verified restore
+  config.py       YAML → pydantic (erreurs lisibles)          graph/api.py     la surface Graph utilisée par le moteur
+                  + surcouche /data/settings.yaml             graph/client.py  HTTP réel (reprises, garde lecture seule, lectures par plages)
+  db.py           schéma SQLite                               graph/auth.py    client credentials Entra
+  auditlog.py     journaux lisibles + journal chaîné          testing/         FakeGraph en mémoire + démo
+  quickxorhash.py QuickXorHash en flux                        service.py       ordonnanceur, file de tâches, verrou de passage
+  engine/inventory.py  parcours delta → inventaire local      web/             API REST + interface statique + API des paramètres
+  engine/planner.py    règles, épinglages, candidats, plan    cli.py           commandes
+  engine/archiver.py   machine à états par fichier
+  engine/restore.py    restauration vérifiée
 ```
 
-## Per-file state machine
+## Machine à états par fichier
 
 ```
 detected → downloading → verified → stored → deleted → archived
-              │             │         │         └─ stub missing? re-created on resume
-              │             │         └─ copy mode / deletions unconfirmed: stays here, copy kept
-              └ hash mismatch → back to detected (temp file discarded, nothing deleted)
-skipped (reason, re-checked after 7 days or when the file changes) · failed (after 5 attempts)
+              │             │         │         └─ raccourci manquant ? recréé à la reprise
+              │             │         └─ mode copy / suppressions non confirmées : reste ici, copie conservée
+              └ hash différent → retour à detected (fichier temporaire écarté, rien supprimé)
+skipped (raison, réexaminé après 7 jours ou quand le fichier change) · failed (après 5 essais)
 ```
 
-Each arrow is committed to SQLite *before* the next side effect and every step is idempotent, so killing the process anywhere and starting again continues. The test-suite simulates crashes mid-download, between delete and shortcut, and between move and sidecar.
+Chaque flèche est validée en SQLite *avant* l'effet de bord suivant et chaque étape est idempotente : on peut tuer le processus n'importe où et relancer. La suite de tests simule des plantages en plein téléchargement, entre la suppression et le raccourci, et entre le déplacement et le fichier de métadonnées.
 
-## Where the original prompt's assumptions were refined
+## Où les hypothèses du prompt d'origine ont été affinées
 
-1. **Delta cannot filter by age.** Delta reports *changes*; a file that simply ages never reappears. So the first delta crawl builds a full inventory, later crawls keep it current, and eligibility (`lastModifiedDateTime` older than the retention) is computed locally on every run.
-2. **Delta omits `parentReference.path`.** Paths are rebuilt from parent ids (recursive SQL) after each crawl.
-3. **Purview.** Retention labels can be read per item (`/retentionLabel`); legal holds (eDiscovery) are not exposed by Graph. Unreadable label ⇒ skip by default.
-4. **Recycle bin.** `permanentDelete` skips the recycle bin but a retention policy may still keep a hidden copy (Preservation Hold Library) that counts against quota. To be measured on a real tenant.
-5. **Order of operations.** As specified: delete, then shortcut. The shortcut is re-created on resume if the process died between the two. The delete is conditional on the ETag we copied.
-6. **`copy` mode** was added between `dry-run` and `live`: copy + verify to the NAS while SharePoint is never written (the client is read-only). It lets you validate with real data before trusting deletions.
+1. **Le delta ne filtre pas par âge.** Le delta rapporte des *changements* ; un fichier qui vieillit simplement ne réapparaît jamais. Le premier parcours delta construit donc un inventaire complet, les suivants le tiennent à jour, et l'éligibilité (`lastModifiedDateTime` plus ancienne que la rétention) est calculée localement à chaque passage.
+2. **Le delta omet `parentReference.path`.** Les chemins sont reconstruits à partir des identifiants parents (SQL récursif) après chaque parcours.
+3. **Purview.** Les étiquettes de rétention se lisent par élément (`/retentionLabel`) ; les conservations légales (eDiscovery) ne sont pas exposées par Graph. Étiquette illisible ⇒ fichier ignoré par défaut.
+4. **Corbeille.** `permanentDelete` contourne la corbeille, mais une politique de rétention peut garder une copie cachée (bibliothèque de conservation) qui compte dans le quota. À mesurer sur un vrai tenant.
+5. **Ordre des opérations.** Comme spécifié : suppression, puis raccourci. Le raccourci est recréé à la reprise si le processus est mort entre les deux. La suppression est conditionnée à l'ETag copié.
+6. **Le mode `copy`** a été ajouté entre `dry-run` et `live` : copie + vérification vers le NAS pendant que SharePoint n'est jamais écrit (le client est en lecture seule). Il permet de valider avec des données réelles avant de faire confiance aux suppressions.
+7. **Arborescence plate.** Les fichiers sont écrits à la racine du dossier d'archive (un dossier de plus seulement avec plusieurs sites/bibliothèques), les journaux dans `logs/`, les métadonnées et fichiers temporaires dans `.sharecellar/` : le dossier ne contient que ce que les utilisateurs reconnaissent.
 
-## Graph facts the code relies on (verify on a real tenant)
+## Faits Graph sur lesquels s'appuie le code
 
-| Fact | Where used | Status |
+| Fait | Utilisé pour | État |
 |---|---|---|
-| `quickXorHash` present in `file.hashes` for SharePoint files | verification | **confirmed** on a real tenant: our value equals SharePoint's |
-| Delta returns `eTag`, `lastModifiedDateTime`, `file.hashes`, `parentReference.id` | inventory | per docs |
-| `publication.level = checkout` for checked-out files | exclusion | **confirmed**, but Graph returns it only with an explicit `$select=id,publication` (delta and plain GET omit it) — the code asks for it and re-checks right before deleting |
-| `GET …/retentionLabel` readable with `Sites.Selected` | exclusion | to confirm |
-| `POST …/permanentDelete` allowed with `write` role | deletion | **confirmed**; the quota drops immediately and the recycle bin stays empty |
-| `.url` files accepted and synced in a library | stubs | to confirm (phase 0) |
+| `quickXorHash` présent dans `file.hashes` pour les fichiers SharePoint | vérification | **confirmé** sur un vrai tenant : notre valeur égale celle de SharePoint |
+| Le delta renvoie `eTag`, `lastModifiedDateTime`, `file.hashes`, `parentReference.id` | inventaire | selon la doc |
+| `publication.level = checkout` pour les fichiers extraits | exclusion | **confirmé**, mais Graph ne le renvoie qu'avec un `$select=id,publication` explicite (delta et GET simple l'omettent) — le code le demande et le revérifie juste avant de supprimer |
+| `GET …/retentionLabel` lisible avec `Sites.Selected` | exclusion | à confirmer |
+| `POST …/permanentDelete` autorisé avec le rôle `write` | suppression | **confirmé** ; le quota baisse aussitôt et la corbeille reste vide |
+| Fichiers `.url` acceptés et synchronisés dans une bibliothèque | raccourcis | à confirmer (phase 0) |

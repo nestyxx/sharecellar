@@ -66,13 +66,13 @@ def test_two_libraries_can_never_share_a_folder(tmp_path):
         {"url": SITE, "folder": "", "libraries": [{"name": "Documents"}]},
         {"url": "https://contoso.sharepoint.example/sites/RH", "folder": "", "libraries": [{"name": "Documents"}]},
     ])  # fmt: skip
-    with pytest.raises(ValueError, match="same NAS folder"):
+    with pytest.raises(ValueError, match="même dossier du NAS"):
         AppConfig.model_validate(raw)
     nested = cfg_with(tmp_path, [
         {"url": SITE, "folder": "", "libraries": [{"name": "Documents"}]},
         {"url": "https://contoso.sharepoint.example/sites/RH", "folder": "RH", "libraries": [{"name": "Documents"}]},
     ])  # fmt: skip
-    with pytest.raises(ValueError, match="same NAS folder"):
+    with pytest.raises(ValueError, match="même dossier du NAS"):
         AppConfig.model_validate(nested)
 
 
@@ -111,12 +111,12 @@ def test_logs_are_readable_and_grouped(env: Env):
     assert "Passage #1" in summary and "archivés" in summary and "copy" in summary
 
 
-def test_logs_follow_the_configured_language(tmp_path):
-    log = AuditLog(tmp_path / "logs", language="en")
+def test_logs_are_written_in_french(tmp_path):
+    log = AuditLog(tmp_path / "logs")
     log.write("copied", path="a/b.docx", size=2048, run_id=3, mode="copy")
     log.write("skipped:pinned", path="c.docx", run_id=3)
     text = (tmp_path / "logs" / "journal.log").read_text(encoding="utf-8")
-    assert "Copied" in text and "2.0 KiB" in text and "pinned" in text
+    assert "Copié" in text and "2.0 KiB" in text and "épinglé" in text
     assert log.verify()[0]
 
 

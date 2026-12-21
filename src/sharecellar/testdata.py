@@ -6,9 +6,12 @@ Everything goes under one folder so it can be deleted in one click afterwards.
 
 from __future__ import annotations
 
+import base64
+import io
 import random
 import tempfile
 import unicodedata
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -72,9 +75,129 @@ def default_specs(big_mb: int = 0) -> list[Spec]:
     return specs
 
 
+_LOREM = (
+    "ShareCellar test document. Ce fichier de test est factice mais valide : il s'ouvre normalement. "
+    "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium. "
+)
+_JPEG_1X1 = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////"
+    "////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
+)
+_CT = "http://schemas.openxmlformats.org/package/2006/content-types"
+_REL = "http://schemas.openxmlformats.org/package/2006/relationships"
+_OD = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+
+def _text(n: int, seed: str) -> str:
+    """About n characters of harmless text (made unique per file so hashes differ)."""
+    block = f"[{seed}] " + _LOREM
+    return (block * (n // len(block) + 1))[: max(n, len(block))]
+
+
+def _zip(parts: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def _docx(size: int, seed: str, template: bool = False) -> bytes:
+    ct = "template.main" if template else "document.main"
+    body = "".join(f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in _wrap(_text(size, seed)))
+    return _zip(
+        {
+            "[Content_Types].xml": f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{_CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{ct}+xml"/></Types>',
+            "_rels/.rels": f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{_REL}"><Relationship Id="rId1" Type="{_OD}/officeDocument" Target="word/document.xml"/></Relationships>',
+            "word/document.xml": f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>',
+        }
+    )
+
+
+def _xlsx(size: int, seed: str) -> bytes:
+    rows = "".join(
+        f'<row r="{i + 1}"><c r="A{i + 1}" t="inlineStr"><is><t>{line}</t></is></c></row>'
+        for i, line in enumerate(_wrap(_text(size, seed)))
+    )
+    return _zip(
+        {
+            "[Content_Types].xml": f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{_CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+            "_rels/.rels": f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{_REL}"><Relationship Id="rId1" Type="{_OD}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            "xl/workbook.xml": f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{_OD}"><sheets><sheet name="Feuil1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            "xl/_rels/workbook.xml.rels": f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{_REL}"><Relationship Id="rId1" Type="{_OD}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+            "xl/worksheets/sheet1.xml": f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData></worksheet>',
+        }
+    )
+
+
+def _wrap(text: str, width: int = 90) -> list[str]:
+    return [
+        text[i : i + width].replace("&", "et").replace("<", "(").replace(">", ")")
+        for i in range(0, len(text), width)
+    ]
+
+
+def _pdf(size: int, seed: str) -> bytes:
+    stream = (
+        b"BT /F1 14 Tf 72 720 Td ("
+        + f"ShareCellar test - {seed}".encode("latin-1", "replace")
+        .replace(b"(", b"[")
+        .replace(b")", b"]")
+        + b") Tj ET"
+    )
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + o.replace(b"\\n", b"\n") + b"\nendobj\n"
+    pad = max(0, size - len(out) - 400)
+    if pad:
+        out += (
+            b"% " + (_text(pad, seed).encode("ascii", "ignore")[:pad]).replace(b"\n", b" ") + b"\n"
+        )
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def _jpeg(size: int, seed: str) -> bytes:
+    pad = max(0, size - len(_JPEG_1X1))
+    com = b""
+    rnd = random.Random(seed)
+    while pad > 0:
+        n = min(pad, 60000)
+        com += b"\xff\xfe" + (n + 2).to_bytes(2, "big") + rnd.randbytes(n)
+        pad -= n + 4
+    return _JPEG_1X1[:2] + com + _JPEG_1X1[2:]
+
+
 def _content(spec: Spec) -> bytes:
-    rnd = random.Random(spec.path)
-    return rnd.randbytes(spec.size) if spec.size else b""
+    """A real, openable file for the common formats (Word, Excel, PDF, text, JPEG); random bytes otherwise."""
+    if not spec.size:
+        return b""
+    ext = spec.path.rsplit(".", 1)[-1].lower() if "." in spec.path else ""
+    seed = spec.path
+    if ext in ("docx", "dotx"):
+        return _docx(spec.size, seed, template=ext == "dotx")
+    if ext == "xlsx":
+        return _xlsx(spec.size, seed)
+    if ext == "pdf":
+        return _pdf(spec.size, seed)
+    if ext == "txt":
+        return _text(spec.size, seed).encode("utf-8")
+    if ext == "jpg":
+        return _jpeg(spec.size, seed)
+    return random.Random(spec.path).randbytes(spec.size)
 
 
 def generate(

@@ -93,10 +93,14 @@ def effective_retention(
     over = rules.retention_for(path)
     if over:
         where, value = over
-        return Retention.parse(value), f"retention {value} (rule on /{where.strip('/')})"
+        return Retention.parse(value), f"rétention {value} (règle sur /{where.strip('/')})"
     r = cfg.retention_for(lib.site_cfg, lib.lib_cfg)
-    src = "library" if lib.lib_cfg.retention else ("site" if lib.site_cfg.retention else "default")
-    return r, f"retention {r} ({src})"
+    src = (
+        "bibliothèque"
+        if lib.lib_cfg.retention
+        else ("site" if lib.site_cfg.retention else "défaut")
+    )
+    return r, f"rétention {r} ({src})"
 
 
 def iter_candidates(

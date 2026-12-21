@@ -62,7 +62,7 @@ class Service:
         self.config_path = Path(config_path) if config_path else None
         data = Path(cfg.data_dir)
         self.db = db or Database(data / "state.db")
-        self.audit = audit or AuditLog(cfg.journal_path, cfg.web.language, len(cfg.sites) > 1)
+        self.audit = audit or AuditLog(cfg.journal_path, len(cfg.sites) > 1)
         self._graph_factory = graph_factory
         self._graph: GraphAPI | None = None
         self.run_lock = threading.Lock()
@@ -82,7 +82,9 @@ class Service:
         from the running configuration, so nothing is lost; later saves update it.
         """
         if self.config_path is None:
-            raise ConfigError("this instance was started without a config file path")
+            raise ConfigError(
+                "cette instance a été démarrée sans chemin de fichier de configuration"
+            )
         overlay = read_settings(self.cfg.data_dir)
         if not overlay:
             overlay = {
@@ -98,14 +100,14 @@ class Service:
             }
         for key, value in changes.items():
             if key not in MANAGED_KEYS:
-                raise ConfigError(f"{key!r} cannot be changed from the web UI")
+                raise ConfigError(f"{key!r} ne peut pas être modifié depuis l'interface web")
             if isinstance(value, dict) and isinstance(overlay.get(key), dict):
                 overlay[key] = {**overlay[key], **value}
             else:
                 overlay[key] = value
         new = build_config(merge_settings(load_raw(self.config_path), overlay), "settings")
         if not croniter.is_valid(new.defaults.schedule):
-            raise ConfigError(f"invalid cron expression: {new.defaults.schedule!r}")
+            raise ConfigError(f"expression cron invalide : {new.defaults.schedule!r}")
         write_settings(self.cfg.data_dir, {k: overlay[k] for k in MANAGED_KEYS if k in overlay})
         self.apply_config(new)
         self.audit.event(
@@ -163,7 +165,7 @@ class Service:
     def _lib_from_db(self, r: Any) -> Library:
         found = self.cfg.find_library(r["site_url"], r["name"])
         if not found:
-            raise RuntimeError(f"library {r['name']} is no longer in the configuration")
+            raise RuntimeError(f"la bibliothèque {r['name']} ne figure plus dans la configuration")
         site, lib = found
         return Library(r["id"], r["site_url"], r["site_name"] or "", r["name"], r["drive_id"], site, lib,
                        tuple(self.cfg.archive_parts(site, lib)))  # fmt: skip
@@ -179,7 +181,7 @@ class Service:
     # ------------------------------------------------------------ confirmation
     def confirm_deletions(self, plan_id: str, who: str) -> None:
         if not self.db.one("SELECT 1 FROM plans WHERE id=?", (plan_id,)):
-            raise ValueError("unknown plan id; run 'sharecellar plan' first")
+            raise ValueError("plan inconnu ; lancez d'abord « sharecellar plan »")
         self.db.execute("UPDATE plans SET confirmed_at=?, confirmed_by=? WHERE id=?",
                         (iso(utcnow()), who, plan_id))  # fmt: skip
         self.db.set_meta("deletions_confirmed", "1")
@@ -263,7 +265,7 @@ class Service:
 
     def start_background(self) -> None:
         if not croniter.is_valid(self.cfg.defaults.schedule):
-            raise ValueError(f"invalid cron expression: {self.cfg.defaults.schedule!r}")
+            raise ValueError(f"expression cron invalide : {self.cfg.defaults.schedule!r}")
         loops = (
             (self._scheduler_loop, "scheduler"),
             (self._jobs_loop, "jobs"),

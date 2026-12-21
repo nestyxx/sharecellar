@@ -46,7 +46,7 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
     svc = _service(args)
     cfg = svc.cfg
     ok = True
-    _p(f"ShareCellar {__version__} — mode: {cfg.effective_mode.upper()}")
+    _p(f"ShareCellar {__version__} — mode : {cfg.effective_mode.upper()}")
     # 1. token
     try:
         from .graph.auth import TokenProvider
@@ -55,9 +55,9 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
         claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
         roles = claims.get("roles", [])
         _p(
-            f"[ok] token acquired for tenant {claims.get('tid')} (app {claims.get('appid') or claims.get('azp')})"
+            f"[ok] jeton obtenu pour le tenant {claims.get('tid')} (application {claims.get('appid') or claims.get('azp')})"
         )
-        _p(f"     application roles: {', '.join(roles) or 'none'}")
+        _p(f"     rôles de l'application : {', '.join(roles) or 'aucun'}")
         if "Sites.Selected" not in roles and not {"Sites.Read.All", "Sites.ReadWrite.All"} & set(
             roles
         ):  # noqa: E501
@@ -66,7 +66,7 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
         if {"Sites.Read.All", "Sites.ReadWrite.All", "Sites.FullControl.All"} & set(roles):
             _p("[!!] broad Sites.*.All permission found: prefer Sites.Selected (least privilege)")
     except Exception as exc:  # noqa: BLE001
-        _p(f"[xx] authentication failed: {type(exc).__name__}: {exc}")
+        _p(f"[xx] échec de l'authentification : {type(exc).__name__}: {exc}")
         return 2
     # 2. sites & libraries
     graph = svc.graph
@@ -79,17 +79,17 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
                 d = drives.get(lib.name.lower())
                 if not d:
                     _p(
-                        f"[xx]   library '{lib.name}' not found (available: {', '.join(x['name'] for x in drives.values())})"
+                        f"[xx]   bibliothèque '{lib.name}' introuvable (disponibles : {', '.join(x['name'] for x in drives.values())})"
                     )  # noqa: E501
                     ok = False
                     continue
                 root = graph.get_item(d["id"], "root")
                 q = graph.drive_quota(d["id"])
                 _p(
-                    f"[ok]   library '{lib.name}': readable; quota used {human_size(q.get('used', 0))}"
-                    f" of {human_size(q.get('total', 0))}"
+                    f"[ok]   bibliothèque '{lib.name}' : lisible ; quota utilisé {human_size(q.get('used', 0))}"
+                    f" sur {human_size(q.get('total', 0))}"
                     if root
-                    else f"[xx]   cannot read '{lib.name}'"
+                    else f"[xx]   lecture impossible de '{lib.name}'"
                 )  # noqa: E501
         except GraphError as exc:
             _p(f"[xx] site {site.url}: {exc}")
@@ -102,10 +102,10 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
         probe.write_text("x")
         probe.unlink()
         _p(
-            f"[ok] archive folder writable: {root} ({human_size(shutil.disk_usage(root).free)} free)"
+            f"[ok] dossier d'archive accessible en écriture : {root} ({human_size(shutil.disk_usage(root).free)} libres)"
         )
     except OSError as exc:
-        _p(f"[xx] archive folder not writable: {exc}")
+        _p(f"[xx] dossier d'archive inaccessible en écriture : {exc}")
         ok = False
     if not cfg.destination.unc_prefix:
         _p("[!!] destination.unc_prefix is empty: shortcuts cannot point to the NAS yet")
@@ -124,7 +124,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         n = svc.db.one(
             "SELECT count(*) c FROM items WHERE library_id=? AND is_folder=0", (lib.id,)
         )["c"]
-        _p(f"{lib.site_url} / {lib.name}: {n} files in the inventory")
+        _p(f"{lib.site_url} / {lib.name}: {n} fichiers dans l'inventaire")
     return 0
 
 
@@ -137,10 +137,10 @@ def cmd_audit(args: argparse.Namespace) -> int:
     )
     out = Path(args.out or Path(svc.cfg.data_dir) / "reports")
     paths = audit_report.write_reports(data, out)
-    _p(f"Scanned {data['totals']['files']} files ({human_size(data['totals']['bytes'])}).")
+    _p(f"Analysé : {data['totals']['files']} fichiers ({human_size(data['totals']['bytes'])}).")
     for b in data["buckets"]:
         _p(
-            f"  {b['label']:<22} {b['files']:>8} files  {human_size(b['bytes']):>10}  ~${b['monthly_saving_usd']}/month"
+            f"  {b['label']:<22} {b['files']:>8} fichiers  {human_size(b['bytes']):>10}  ~{b['monthly_saving_usd']} $/mois"
         )  # noqa: E501
     _p("Reports:")
     for p in paths:
@@ -157,12 +157,14 @@ def cmd_plan(args: argparse.Namespace) -> int:
     for c in shown:
         _p(f"  {c.age_days:>5}d  {human_size(c.size):>9}  {c.library.name}/{c.path}   [{c.rule}]")
     if len(shown) < len(result.candidates):
-        _p(f"  ... {len(result.candidates) - len(shown)} more (use --all)")
-    _p(f"\nPlan id: {pid}")
+        _p(f"  ... {len(result.candidates) - len(shown)} de plus (utilisez --all)")
+    _p(f"\nPlan n° {pid}")
     if svc.cfg.deletions_allowed:
-        _p(f"To authorize SharePoint deletions for this plan:  sharecellar confirm-deletions {pid}")
+        _p(
+            f"Pour autoriser les suppressions SharePoint de ce plan :  sharecellar confirm-deletions {pid}"
+        )
     else:
-        _p(f"Mode is {svc.cfg.effective_mode}: nothing can be deleted from SharePoint.")
+        _p(f"Le mode est {svc.cfg.effective_mode} : rien ne peut être supprimé de SharePoint.")
     return 0
 
 
@@ -179,15 +181,15 @@ def cmd_run(args: argparse.Namespace) -> int:
             "Live mode, but deletions are not confirmed yet: files will be copied and verified "
             "only. Run 'sharecellar plan' then 'sharecellar confirm-deletions <plan-id>'."
         )
-    _p(f"Run in {svc.cfg.effective_mode.upper()} mode")
+    _p(f"Passage en mode {svc.cfg.effective_mode.upper()}")
     run_id = svc.run_now("cli", progress=_p)
     if run_id is None:
-        _p("Another run is already in progress.")
+        _p("Un passage est déjà en cours.")
         return 1
     r = svc.db.one("SELECT * FROM runs WHERE id=?", (run_id,))
     _p(
-        f"Run {run_id}: {r['status']} — candidates {r['candidates']}, archived {r['archived']}, "
-        f"skipped {r['skipped']}, errors {r['errors']}" + (f" — {r['note']}" if r["note"] else "")
+        f"Passage {run_id} : {r['status']} — candidats {r['candidates']}, archivés {r['archived']}, "
+        f"ignorés {r['skipped']}, erreurs {r['errors']}" + (f" — {r['note']}" if r["note"] else "")
     )
     return 0 if r["status"] in {"ok", "stopped"} else 1
 
@@ -202,13 +204,15 @@ def cmd_confirm(args: argparse.Namespace) -> int:
     except ValueError as exc:
         _p(str(exc))
         return 1
-    _p("Deletions authorized. Revoke any time with 'sharecellar revoke-deletions'.")
+    _p(
+        "Suppressions autorisées. Retirez l'autorisation à tout moment avec « sharecellar revoke-deletions »."
+    )
     return 0
 
 
 def cmd_revoke(args: argparse.Namespace) -> int:
     _service(args).revoke_deletions()
-    _p("Deletion authorization revoked.")
+    _p("Autorisation de suppression retirée.")
     return 0
 
 
@@ -216,25 +220,29 @@ def cmd_restore(args: argparse.Namespace) -> int:
     svc = _service(args)
     row = find_catalog(svc.db, svc.cfg, args.ref)
     if not row:
-        _p("Nothing in the catalog matches that reference.")
+        _p("Rien dans le catalogue ne correspond à cette référence.")
         return 1
-    _p(f"Catalog #{row['id']}: {row['orig_path']} ({row['state']}, {human_size(row['size'] or 0)})")
+    _p(
+        f"Catalogue n° {row['id']} : {row['orig_path']} ({row['state']}, {human_size(row['size'] or 0)})"
+    )
     if svc.cfg.effective_mode != "live" or not svc.cfg.safety.allow_deletions:
         _p(
             "Dry run: restoring writes to SharePoint, which needs mode 'live'. "
-            f"Archived copy: {Path(svc.cfg.destination.root) / (row['dest_rel_path'] or '')}"
+            f"Copie archivée : {Path(svc.cfg.destination.root) / (row['dest_rel_path'] or '')}"
         )
         return 0
     edited = row["nas_state"] == "modified"
     if edited:
-        _p("This file was edited on the NAS: the edited version is what goes back to SharePoint.")
+        _p(
+            "Ce fichier a été modifié sur le NAS : c'est la version modifiée qui retourne dans SharePoint."
+        )
     try:
         res = restore(svc.cfg, svc.db, svc.graph, svc.audit, row["id"],
                       rename_on_conflict=args.rename, use_nas_version=edited)  # fmt: skip
     except RestoreError as exc:
-        _p(f"Restore failed: {exc}")
+        _p(f"Échec de la restauration : {exc}")
         return 1
-    _p(f"Restored to {res['path']} (hash verified).")
+    _p(f"Restauré dans {res['path']} (empreinte vérifiée).")
     return 0
 
 
@@ -243,44 +251,49 @@ def cmd_status(args: argparse.Namespace) -> int:
     cfg = svc.cfg
     _p(
         f"ShareCellar {__version__} — mode {cfg.effective_mode.upper()} — "
-        f"deletions allowed: {cfg.deletions_allowed}, confirmed: {svc.deletions_confirmed}"
+        f"suppressions autorisées : {cfg.deletions_allowed}, confirmées : {svc.deletions_confirmed}"
     )
     _p(
-        f"Kill switch: {'ACTIVE' if os.path.exists(cfg.safety.kill_switch_file) else 'off'} "
+        f"Arrêt d'urgence : {'ACTIF' if os.path.exists(cfg.safety.kill_switch_file) else 'inactif'} "
         f"({cfg.safety.kill_switch_file})"
     )
     nxt = svc.next_run()
-    _p(f"Schedule: {cfg.defaults.schedule}" + (f" (next {nxt:%Y-%m-%d %H:%M} UTC)" if nxt else ""))
+    _p(
+        f"Planification : {cfg.defaults.schedule}"
+        + (f" (prochain {nxt:%Y-%m-%d %H:%M} UTC)" if nxt else "")
+    )
     for r in svc.db.query(
         "SELECT state, count(*) n, coalesce(sum(size),0) b FROM catalog GROUP BY state"
     ):
-        _p(f"  catalog {r['state']:<12} {r['n']:>7} files  {human_size(r['b'])}")
+        _p(f"  catalog {r['state']:<12} {r['n']:>7} fichiers  {human_size(r['b'])}")
     for lib in svc.db.query("SELECT * FROM libraries"):
         q = (
             f"{human_size(lib['quota_used'] or 0)} / {human_size(lib['quota_total'] or 0)}"
             if lib["quota_total"]
             else "?"
         )  # noqa: E501
-        _p(f"  library {lib['name']:<20} last sync {lib['last_sync'] or 'never'}  quota {q}")
-    _p("Last runs:")
+        _p(
+            f"  bibliothèque {lib['name']:<20} dernière synchro {lib['last_sync'] or 'jamais'}  quota {q}"
+        )
+    _p("Derniers passages :")
     for r in svc.db.query("SELECT * FROM runs ORDER BY id DESC LIMIT 5"):
         _p(
-            f"  #{r['id']} {r['started_at']} {r['mode']:<8} {r['status']:<8} archived {r['archived']} "
-            f"errors {r['errors']}" + (f" — {r['note']}" if r["note"] else "")
+            f"  #{r['id']} {r['started_at']} {r['mode']:<8} {r['status']:<8} archivés {r['archived']} "
+            f"erreurs {r['errors']}" + (f" — {r['note']}" if r["note"] else "")
         )
     errs = svc.db.query("SELECT orig_path, error, attempts FROM catalog WHERE error IS NOT NULL "
                         "AND state IN ('failed','detected','downloading','verified','stored') LIMIT 10")  # fmt: skip
     if errs:
-        _p("Open errors:")
+        _p("Erreurs ouvertes :")
         for e in errs:
-            _p(f"  {e['orig_path']}: {e['error']} (attempt {e['attempts']})")
+            _p(f"  {e['orig_path']}: {e['error']} (tentative {e['attempts']})")
     return 0
 
 
 def cmd_audit_verify(args: argparse.Namespace) -> int:
     svc = _service(args)
     ok, n, msg = svc.audit.verify()
-    _p(f"{msg} ({n} entries)")
+    _p(f"{msg} ({n} entrées)")
     return 0 if ok else 1
 
 
@@ -289,13 +302,13 @@ def cmd_stop(args: argparse.Namespace) -> int:
     p = Path(svc.cfg.safety.kill_switch_file)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("stopped from the CLI\n")
-    _p(f"Kill switch set ({p}). Remove it with 'sharecellar resume'.")
+    _p(f"Arrêt d'urgence activé ({p}). Levez-le avec « sharecellar resume ».")
     return 0
 
 
 def cmd_resume(args: argparse.Namespace) -> int:
     Path(_service(args).cfg.safety.kill_switch_file).unlink(missing_ok=True)
-    _p("Kill switch cleared.")
+    _p("Arrêt d'urgence levé.")
     return 0
 
 
@@ -306,16 +319,20 @@ def cmd_user(args: argparse.Namespace) -> int:
     svc = _service(args)
     if args.action == "list":
         for r in svc.db.query("SELECT username, role, last_login FROM users ORDER BY username"):
-            _p(f"{r['username']}  ({r['role']})  last login: {r['last_login'] or 'never'}")
+            _p(
+                f"{r['username']}  ({r['role']})  dernière connexion : {r['last_login'] or 'jamais'}"
+            )
         return 0
     if args.action == "delete":
         _p(
-            f"{svc.db.execute('DELETE FROM users WHERE username=?', (args.username,))} user(s) deleted"
+            f"{svc.db.execute('DELETE FROM users WHERE username=?', (args.username,))} utilisateur(s) supprimé(s)"
         )
         return 0
-    pw = os.environ.get("SHARECELLAR_NEW_PASSWORD") or getpass.getpass("Password (12+ chars): ")
-    if not os.environ.get("SHARECELLAR_NEW_PASSWORD") and getpass.getpass("Repeat: ") != pw:
-        _p("Passwords differ.")
+    pw = os.environ.get("SHARECELLAR_NEW_PASSWORD") or getpass.getpass(
+        "Mot de passe (12 caractères minimum) : "
+    )
+    if not os.environ.get("SHARECELLAR_NEW_PASSWORD") and getpass.getpass("Répétez : ") != pw:
+        _p("Les mots de passe diffèrent.")
         return 1
     try:
         h = hash_password(pw)
@@ -327,7 +344,7 @@ def cmd_user(args: argparse.Namespace) -> int:
         "ON CONFLICT(username) DO UPDATE SET pw_hash=excluded.pw_hash",
         (args.username, h, iso(utcnow())),
     )
-    _p(f"User {args.username} saved.")
+    _p(f"Utilisateur {args.username} enregistré.")
     return 0
 
 
@@ -343,7 +360,9 @@ def cmd_testdata(args: argparse.Namespace) -> int:
         _p("Refusing: that site/library is not in the configuration file.")
         return 2
     if not args.yes_write:
-        _p("This uploads test files to SharePoint. Re-run with --yes-write on a TEST site only.")
+        _p(
+            "Ceci envoie des fichiers de test dans SharePoint. Relancez avec --yes-write, sur un site de TEST uniquement."
+        )
         return 2
     graph = GraphClient(cfg.graph_base_url, TokenProvider(cfg).token, read_only=False)
     info = graph.resolve_site(args.site)
@@ -352,15 +371,15 @@ def cmd_testdata(args: argparse.Namespace) -> int:
         None,
     )
     if not drive:
-        _p("Library not found.")
+        _p("Bibliothèque introuvable.")
         return 1
     _p(
-        f"Writing test data to '{info['name']}' / '{drive['name']}' under folder {testdata.ROOT_FOLDER}/"
+        f"Écriture des données de test dans '{info['name']}' / '{drive['name']}', dossier {testdata.ROOT_FOLDER}/"
     )
     n = testdata.generate(graph, drive["id"], testdata.default_specs(args.big_mb), progress=_p,
                           checkout=graph.checkout_item)  # fmt: skip
     _p(
-        f"{n} file(s) created. Delete the folder '{testdata.ROOT_FOLDER}' in SharePoint to clean up."
+        f"{n} fichier(s) créé(s). Supprimez le dossier '{testdata.ROOT_FOLDER}' dans SharePoint pour nettoyer."
     )
     return 0
 
@@ -411,8 +430,8 @@ def cmd_demo(args: argparse.Namespace) -> int:
     base = Path(args.dir) if args.dir else Path(tempfile.mkdtemp(prefix="sharecellar-demo-"))
     svc, password = build_demo(base, mode=args.mode)
     app = create_app(svc)
-    _p(f"Demo folder: {base}")
-    _p(f"Open http://127.0.0.1:{args.port}   user: demo   password: {password}")
+    _p(f"Dossier de démonstration : {base}")
+    _p(f"Ouvrez http://127.0.0.1:{args.port}   utilisateur : demo   mot de passe : {password}")
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
@@ -420,69 +439,77 @@ def cmd_demo(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------- main
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="sharecellar", description="Archive old SharePoint files to a NAS."
+        prog="sharecellar", description="Archive les anciens fichiers SharePoint sur un NAS."
     )
     p.add_argument("--version", action="version", version=f"sharecellar {__version__}")
-    p.add_argument("-c", "--config", default=DEFAULT_CONFIG, help="path to config.yaml")
+    p.add_argument("-c", "--config", default=DEFAULT_CONFIG, help="chemin de config.yaml")
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("auth-check", help="verify tenant, app, permissions and sites").set_defaults(
-        fn=cmd_auth_check
-    )  # noqa: E501
-    sub.add_parser("sync", help="refresh the local inventory (read-only)").set_defaults(fn=cmd_sync)
-    a = sub.add_parser("audit", help="read-only report: how much could be archived")
-    a.add_argument("--out", help="output folder (default: <data_dir>/reports)")
+    sub.add_parser(
+        "auth-check", help="vérifie le tenant, l'application, les permissions et les sites"
+    ).set_defaults(fn=cmd_auth_check)  # noqa: E501
+    sub.add_parser("sync", help="actualise l'inventaire local (lecture seule)").set_defaults(
+        fn=cmd_sync
+    )
+    a = sub.add_parser("audit", help="rapport en lecture seule : ce qui pourrait être archivé")
+    a.add_argument("--out", help="dossier de sortie (par défaut : <data_dir>/reports)")
     a.add_argument(
         "--probe-labels",
         type=int,
         default=0,
         metavar="N",
-        help="sample N old files for Purview labels",
+        help="échantillonne N anciens fichiers pour lire les étiquettes Purview",
     )  # noqa: E501
     a.set_defaults(fn=cmd_audit)
-    pl = sub.add_parser("plan", help="dry-run: list what would be archived")
+    pl = sub.add_parser("plan", help="simulation : liste ce qui serait archivé")
     pl.add_argument("--all", action="store_true")
     pl.set_defaults(fn=cmd_plan)
-    r = sub.add_parser("run", help="archive according to the configured mode")
-    r.add_argument(
-        "--mode", choices=["dry-run", "copy", "live"], help="override the configured mode"
-    )
+    r = sub.add_parser("run", help="archive selon le mode configuré")
+    r.add_argument("--mode", choices=["dry-run", "copy", "live"], help="remplace le mode configuré")
     r.set_defaults(fn=cmd_run)
     c = sub.add_parser(
-        "confirm-deletions", help="authorize SharePoint deletions after reviewing a plan"
+        "confirm-deletions", help="autorise les suppressions SharePoint après relecture d'un plan"
     )
     c.add_argument("plan_id")
     c.set_defaults(fn=cmd_confirm)
-    sub.add_parser("revoke-deletions", help="withdraw the authorization").set_defaults(
-        fn=cmd_revoke
+    sub.add_parser("revoke-deletions", help="retire l'autorisation").set_defaults(fn=cmd_revoke)
+    rs = sub.add_parser("restore", help="remet un fichier archivé dans SharePoint")
+    rs.add_argument(
+        "ref", help="n° de catalogue, raccourci, chemin archivé ou '<bibliothèque>/<chemin>'"
     )
-    rs = sub.add_parser("restore", help="put an archived file back in SharePoint")
-    rs.add_argument("ref", help="catalog id, stub file, archived path or '<library>/<path>'")
-    rs.add_argument("--rename", action="store_true", help="restore as a copy if the name is taken")
+    rs.add_argument(
+        "--rename", action="store_true", help="restaure sous forme de copie si le nom est pris"
+    )
     rs.set_defaults(fn=cmd_restore)
-    sub.add_parser("status", help="state, last runs, quotas, errors").set_defaults(fn=cmd_status)
-    sub.add_parser("audit-verify", help="check the integrity of the audit journal").set_defaults(
+    sub.add_parser("status", help="état, derniers passages, quotas, erreurs").set_defaults(
+        fn=cmd_status
+    )
+    sub.add_parser("audit-verify", help="vérifie l'intégrité du journal d'audit").set_defaults(
         fn=cmd_audit_verify
     )  # noqa: E501
-    sub.add_parser("stop", help="set the kill switch").set_defaults(fn=cmd_stop)
-    sub.add_parser("resume", help="clear the kill switch").set_defaults(fn=cmd_resume)
-    u = sub.add_parser("user", help="manage web UI users")
+    sub.add_parser("stop", help="active l'arrêt d'urgence").set_defaults(fn=cmd_stop)
+    sub.add_parser("resume", help="lève l'arrêt d'urgence").set_defaults(fn=cmd_resume)
+    u = sub.add_parser("user", help="gère les utilisateurs de l'interface web")
     u.add_argument("action", choices=["add", "passwd", "list", "delete"])
     u.add_argument("username", nargs="?", default="")
     u.set_defaults(fn=cmd_user)
-    td = sub.add_parser("testdata", help="upload generated test files to a TEST site (writes!)")
+    td = sub.add_parser(
+        "testdata", help="envoie des fichiers de test générés sur un site de TEST (écrit !)"
+    )
     td.add_argument("--site", required=True)
     td.add_argument("--library", required=True)
-    td.add_argument("--big-mb", type=int, default=0, help="also upload one large file of N MB")
+    td.add_argument("--big-mb", type=int, default=0, help="envoie aussi un gros fichier de N Mo")
     td.add_argument(
-        "--yes-write", action="store_true", help="acknowledge that this writes to SharePoint"
+        "--yes-write", action="store_true", help="confirme que cela écrit dans SharePoint"
     )
     td.set_defaults(fn=cmd_testdata)
     sub.add_parser(
-        "serve", help="service mode: scheduler + web UI (container default)"
+        "serve", help="mode service : planificateur + interface web (par défaut dans le conteneur)"
     ).set_defaults(fn=cmd_serve)
-    d = sub.add_parser("demo", help="try the web UI on fake data (no tenant needed)")
+    d = sub.add_parser(
+        "demo", help="essaie l'interface web sur des données factices (aucun tenant requis)"
+    )
     d.add_argument("--port", type=int, default=8080)
     d.add_argument("--dir")
     d.add_argument("--mode", choices=["dry-run", "copy", "live"], default="live")
@@ -504,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
         _p(str(exc))
         return 2
     except GraphError as exc:
-        _p(f"Microsoft Graph error: {exc}")
+        _p(f"Erreur Microsoft Graph : {exc}")
         return 1
     except KeyboardInterrupt:
         _p("Interrupted. State is saved; run again to resume.")

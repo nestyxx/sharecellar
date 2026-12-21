@@ -10,7 +10,7 @@ RUN pip install --prefix=/install .
 
 FROM python:3.12-slim
 LABEL org.opencontainers.image.title="ShareCellar" \
-      org.opencontainers.image.description="Archive old SharePoint files to a NAS" \
+      org.opencontainers.image.description="Archive les anciens fichiers SharePoint sur un NAS" \
       org.opencontainers.image.source="https://github.com/nestyxx/sharecellar" \
       org.opencontainers.image.licenses="Apache-2.0"
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \

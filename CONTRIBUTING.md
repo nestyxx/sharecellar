@@ -1,32 +1,30 @@
-# Contributing
+# Contribuer
 
-*Version française : [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md)*
+Merci de votre aide. Tout est en **français** : documentation, interface, journaux, messages de commit et commentaires ([docs/](docs/)).
 
-Thanks for helping. All code, comments, commit messages and technical docs are in **English** (user-facing documentation also exists in French: [docs/fr/](docs/fr/)).
-
-## Setup
+## Mise en place
 
 ```bash
-python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
+python -m venv .venv && . .venv/bin/activate     # Windows : .venv\Scripts\activate
 pip install -e ".[dev]"
-git config core.hooksPath .githooks              # secret scan on every commit
+git config core.hooksPath .githooks              # contrôle de secrets à chaque commit
 pytest && ruff check src tests && ruff format --check src tests
-sharecellar demo                                  # run the UI against a fake SharePoint
+sharecellar demo                                  # lance l'interface contre un faux SharePoint
 ```
 
-## Ground rules
+## Règles du jeu
 
-- **Safety first.** Anything that writes to SharePoint must go through the read-only guard in `GraphClient` and the gates in `Archiver` (mode, `allow_deletions`, confirmation). Add a test that proves a failure path deletes nothing.
-- **No secrets, tenant ids, customer names or real hostnames** in code, tests, docs, logs or git history. Use `contoso`, `0000…` placeholders. The pre-commit hook and CI enforce this.
-- Engine code must stay idempotent and resumable: persist a state change *before* the next side effect and add a crash-recovery test (see `tests/test_engine.py`, the `Crash` helper).
-- UI text for untrusted data (file names) must use `textContent`; no `innerHTML`.
-- Keep the REST API independent from the engine so the front end can be replaced.
-- New user-facing strings need both French and English.
+- **La sécurité d'abord.** Tout ce qui écrit dans SharePoint doit passer par la garde de lecture seule de `GraphClient` et les verrous de `Archiver` (mode, `allow_deletions`, confirmation). Ajoutez un test qui prouve qu'un chemin d'échec ne supprime rien.
+- **Aucun secret, identifiant de tenant, nom de client ni nom d'hôte réel** dans le code, les tests, la documentation, les journaux ou l'historique git. Utilisez `contoso` et des `0000…`. Le hook pre-commit et la CI le contrôlent.
+- Le code du moteur reste idempotent et reprenable : écrire un changement d'état *avant* l'effet de bord suivant, avec un test de reprise après plantage (voir `tests/test_engine.py`, l'aide `Crash`).
+- Le texte non fiable (noms de fichiers) dans l'interface passe par `textContent` ; pas d'`innerHTML`.
+- L'API REST reste indépendante du moteur pour que l'interface soit remplaçable.
+- Tout texte visible par l'utilisateur est en français.
 
 ## Pull requests
 
-Small, focused commits with clear messages. Include tests; update docs and `CHANGELOG.md`. CI must be green (tests on 3.11–3.13, lint, format, secret scan, multi-arch image build).
+Des commits petits et ciblés, avec des messages clairs. Ajoutez des tests ; mettez à jour la documentation et `CHANGELOG.md`. La CI doit être verte (tests en 3.11–3.13, lint, format, contrôle de secrets, construction de l'image multi-architecture).
 
-## Real-tenant testing
+## Tests sur un vrai tenant
 
-Use a dedicated test site and follow [docs/testing.md](docs/testing.md). Never point the tool at a production site to reproduce a bug; share the audit journal lines (they contain no secrets) instead.
+Utilisez un site de test dédié et suivez [docs/testing.md](docs/testing.md). Ne pointez jamais l'outil sur un site de production pour reproduire un bug ; partagez plutôt les lignes du journal d'audit (elles ne contiennent aucun secret).

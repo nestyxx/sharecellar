@@ -38,11 +38,11 @@ class AuthConfig(_Base):
     @model_validator(mode="after")
     def _check(self) -> AuthConfig:
         if self.type == "certificate" and not (self.cert_path and self.key_path):
-            raise ValueError("auth.type 'certificate' requires cert_path and key_path")
+            raise ValueError("auth.type « certificate » exige cert_path et key_path")
         if self.type == "secret" and not (self.client_secret_file or self.client_secret_env):
             raise ValueError(
-                "auth.type 'secret' requires client_secret_file or client_secret_env "
-                "(secrets are never read from the YAML itself)"
+                "auth.type « secret » exige client_secret_file ou client_secret_env "
+                "(les secrets ne sont jamais lus dans le YAML lui-même)"
             )
         return self
 
@@ -101,7 +101,7 @@ class StubConfig(_Base):
     @classmethod
     def _suffix(cls, v: str) -> str:
         if not v or "/" in v or "\\" in v:
-            raise ValueError("stub.suffix must be a non-empty file-name suffix")
+            raise ValueError("stub.suffix doit être un suffixe de nom de fichier non vide")
         return v
 
 
@@ -123,9 +123,9 @@ def _check_folder(v: str | None) -> str | None:
     parts = [p.strip() for p in str(v).replace("\\", "/").split("/") if p.strip()]
     for p in parts:
         if p in {".", ".."} or any(c in p for c in '<>:"|?*') or p.endswith("."):
-            raise ValueError(f"invalid folder name {p!r}")
+            raise ValueError(f"nom de dossier invalide : {p!r}")
     if parts and parts[0].lower() in RESERVED_TOP:
-        raise ValueError(f"{parts[0]!r} is reserved by ShareCellar (logs, internal files)")
+        raise ValueError(f"{parts[0]!r} est réservé par ShareCellar (journaux, fichiers internes)")
     return "/".join(parts)
 
 
@@ -173,7 +173,9 @@ class SiteConfig(_Base):
     def _url(cls, v: str) -> str:
         u = urlparse(v)
         if u.scheme != "https" or not u.netloc or not u.path.strip("/"):
-            raise ValueError("site url must look like https://<tenant>.sharepoint.com/sites/<name>")
+            raise ValueError(
+                "l'adresse du site doit ressembler à https://<société>.sharepoint.com/sites/<nom>"
+            )
         return v.rstrip("/")
 
 
@@ -181,7 +183,9 @@ class WebConfig(_Base):
     enabled: bool = True
     host: str = "0.0.0.0"  # noqa: S104 - container; restricted by allowed_networks
     port: int = Field(8080, ge=1, le=65535)
-    language: Literal["fr", "en"] = "fr"
+    language: str = (
+        "fr"  # obsolète : l'interface et les journaux sont uniquement en français (ignoré)
+    )
     session_hours: int = Field(12, ge=1, le=720)
     # Requests from outside these networks get a 403 (LAN only by default).
     allowed_networks: list[str] = Field(
@@ -226,10 +230,10 @@ class AppConfig(_Base):
         for i, (a, na) in enumerate(seen):
             for b, nb in seen[i + 1 :]:
                 if a[: len(b)] == b or b[: len(a)] == a:
-                    where = "/" + "/".join(a) if a else "the archive root"
+                    where = "/" + "/".join(a) if a else "la racine de l'archive"
                     raise ValueError(
-                        f"{na} and {nb} would be written to the same NAS folder ({where}); "
-                        "give each site/library its own 'folder'"
+                        f"{na} et {nb} seraient écrits dans le même dossier du NAS ({where}) ; "
+                        "donnez à chaque site/bibliothèque son propre « folder »"
                     )
         return self
 
@@ -306,7 +310,7 @@ class AppConfig(_Base):
 def _format_errors(exc: ValidationError, source: str) -> str:
     lines = [f"Invalid configuration in {source}:"]
     for err in exc.errors():
-        loc = ".".join(str(p) for p in err["loc"]) or "(root)"
+        loc = ".".join(str(p) for p in err["loc"]) or "(racine)"
         msg = err["msg"].removeprefix("Value error, ")
         lines.append(f"  - {loc}: {msg}")
     return "\n".join(lines)

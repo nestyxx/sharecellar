@@ -15,8 +15,8 @@ from ..engine.inventory import Library
 from ..graph.api import GraphAPI
 from ..util import Retention, human_size, iso, parse_iso, sanitize_segment, utcnow
 
-BUCKETS = [("older than 1 year", 1), ("older than 2 years", 2), ("older than 3 years", 3),
-           ("older than 5 years", 5)]  # fmt: skip
+BUCKETS = [("plus de 1 an", 1), ("plus de 2 ans", 2), ("plus de 3 ans", 3),
+           ("plus de 5 ans", 5)]  # fmt: skip
 PRICE_PER_GB_MONTH = 0.20  # Microsoft extra storage list price (USD), for the estimate only
 
 
@@ -57,10 +57,10 @@ def compute(
                 data["problems"].append((lib.name, path, "existing ShareCellar shortcut", size))
             if len(path) > max_path:
                 data["problems"].append(
-                    (lib.name, path, f"path longer than {max_path} chars", size)
+                    (lib.name, path, f"chemin de plus de {max_path} caractères", size)
                 )
             if any(sanitize_segment(seg) != seg for seg in path.split("/")):
-                data["problems"].append((lib.name, path, "name needs renaming on the NAS", size))
+                data["problems"].append((lib.name, path, "nom à adapter sur le NAS", size))
             if m is None:
                 continue
             old = False
@@ -72,7 +72,7 @@ def compute(
                     bucket_tot[label][1] += size
                     old = True
             if old:
-                top = "/".join(path.split("/")[:2]) if "/" in path else "(root)"
+                top = "/".join(path.split("/")[:2]) if "/" in path else "(racine)"
                 folder_bytes[(lib.name, top)][0] += 1
                 folder_bytes[(lib.name, top)][1] += size
                 large.append((size, lib.name, path, r["modified"]))
@@ -131,12 +131,12 @@ def write_reports(data: dict[str, Any], out_dir: Path) -> list[Path]:
     for lib in data["libraries"]:
         for label, (n, b) in lib["buckets"].items():
             rows.append([lib["site"], lib["library"], label, n, b, round(b / 1024**3, 3)])
-    csv_file("summary", ["site", "library", "bucket", "files", "bytes", "GiB"], rows)
-    csv_file("top-folders", ["library", "folder", "files", "bytes"],
+    csv_file("synthese", ["site", "bibliothèque", "tranche", "fichiers", "octets", "Gio"], rows)
+    csv_file("dossiers", ["bibliothèque", "dossier", "fichiers", "octets"],
              [[f["library"], f["folder"], f["files"], f["bytes"]] for f in data["folders"]])  # fmt: skip
-    csv_file("large-files", ["library", "path", "bytes", "modified"],
+    csv_file("gros-fichiers", ["bibliothèque", "chemin", "octets", "modifié"],
              [[f["library"], f["path"], f["bytes"], f["modified"]] for f in data["large"]])  # fmt: skip
-    csv_file("problems", ["library", "path", "issue", "bytes"],
+    csv_file("problemes", ["bibliothèque", "chemin", "problème", "octets"],
              [[p["library"], p["path"], p["issue"], p["bytes"]] for p in data["problems"]])  # fmt: skip
     html_path = out_dir / f"audit-{stamp}.html"
     html_path.write_text(render_html(data), encoding="utf-8")
@@ -153,47 +153,47 @@ def render_html(d: dict[str, Any]) -> str:
         return f"<table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table>"
 
     buckets = table(
-        ["Age", "Files", "Volume", "Est. saving / month*"],
+        ["Ancienneté", "Fichiers", "Volume", "Économie estimée / mois*"],
         [[b["label"], b["files"], human_size(b["bytes"]), f"${b['monthly_saving_usd']:.2f}"]
          for b in d["buckets"]],
     )  # fmt: skip
     libs = table(
-        ["Site", "Library", "Files", "Volume"],
+        ["Site", "Bibliothèque", "Fichiers", "Volume"],
         [[lb["site"].rsplit("/", 1)[-1], lb["library"], lb["files"], human_size(lb["bytes"])]
          for lb in d["libraries"]],
     )  # fmt: skip
     folders = table(
-        ["Library", "Folder", "Old files", "Volume"],
+        ["Bibliothèque", "Dossier", "Anciens fichiers", "Volume"],
         [[f["library"], f["folder"], f["files"], human_size(f["bytes"])] for f in d["folders"][:20]],
     )  # fmt: skip
     large = table(
-        ["Library", "Path", "Size", "Last modified"],
+        ["Bibliothèque", "Chemin", "Taille", "Dernière modification"],
         [[f["library"], f["path"], human_size(f["bytes"]), (f["modified"] or "")[:10]]
          for f in d["large"][:20]],
     )  # fmt: skip
     probs: dict[str, int] = defaultdict(int)
     for p in d["problems"]:
         probs[p["issue"]] += 1
-    problems = table(["Issue", "Files"], [[k, v] for k, v in probs.items()]) if probs else "<p>None found.</p>"  # fmt: skip
+    problems = table(["Problème", "Fichiers"], [[k, v] for k, v in probs.items()]) if probs else "<p>Aucun trouvé.</p>"  # fmt: skip
     labels = ""
     if d.get("labels"):
         lb = d["labels"]
-        labels = (f"<h2>Retention labels (sample of {lb['sampled']} old files)</h2>"
-                  f"<p>Labeled: {lb['labeled']} · Not labeled: {lb['none']} · "
-                  f"Unreadable: {lb['unknown']}</p>")  # fmt: skip
-    return f"""<!doctype html><html lang="en"><meta charset="utf-8">
-<title>ShareCellar audit</title>
+        labels = (f"<h2>Étiquettes de rétention (échantillon de {lb['sampled']} anciens fichiers)</h2>"
+                  f"<p>Étiquetés : {lb['labeled']} · Non étiquetés : {lb['none']} · "
+                  f"Illisibles : {lb['unknown']}</p>")  # fmt: skip
+    return f"""<!doctype html><html lang="fr"><meta charset="utf-8">
+<title>Audit ShareCellar</title>
 <style>body{{font:15px/1.5 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#1b2430}}
 table{{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}}th,td{{padding:.4rem .6rem;border-bottom:1px solid #dde3ea;text-align:left}}
 th{{background:#f1f4f8}}h1{{margin-bottom:0}}.muted{{color:#5b6b7c}}</style>
-<h1>ShareCellar audit</h1>
-<p class="muted">Generated {e(d["generated"])} — read-only: nothing was modified.
-Total scanned: {d["totals"]["files"]} files, {human_size(d["totals"]["bytes"])}.</p>
-<h2>What could move to the NAS</h2>{buckets}
-<p class="muted">* Based on Microsoft's list price of ${PRICE_PER_GB_MONTH}/GB/month for extra storage.
-Files with retention labels or legal holds are excluded at run time and are not subtracted here.</p>
-<h2>By library</h2>{libs}
-<h2>Top folders (files older than 1 year)</h2>{folders}
-<h2>Largest old files</h2>{large}
-<h2>Files that need attention</h2>{problems}{labels}
+<h1>Audit ShareCellar</h1>
+<p class="muted">Généré le {e(d["generated"])} — lecture seule : rien n'a été modifié.
+Total analysé : {d["totals"]["files"]} fichiers, {human_size(d["totals"]["bytes"])}.</p>
+<h2>Ce qui pourrait partir sur le NAS</h2>{buckets}
+<p class="muted">* Sur la base du tarif public de Microsoft de {PRICE_PER_GB_MONTH} $/Go/mois pour le stockage supplémentaire.
+Les fichiers avec étiquette de rétention ou conservation légale sont exclus à l'exécution et ne sont pas déduits ici.</p>
+<h2>Par bibliothèque</h2>{libs}
+<h2>Principaux dossiers (fichiers de plus de 1 an)</h2>{folders}
+<h2>Plus gros anciens fichiers</h2>{large}
+<h2>Fichiers à surveiller</h2>{problems}{labels}
 </html>"""

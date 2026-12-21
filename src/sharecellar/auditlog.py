@@ -74,55 +74,14 @@ LABELS: dict[str, dict[str, str]] = {
         "header_journal": "Journal permanent de ShareCellar, jamais purgé. Version lisible de journal.jsonl.",
         "header_run": "Détail du passage",
     },
-    "en": {
-        "detected": "Detected",
-        "copied": "Copied",
-        "verified": "Verified",
-        "deleted": "Deleted from SharePoint",
-        "stub_created": "Shortcut created",
-        "restored": "Restored to SharePoint",
-        "error": "ERROR",
-        "nas_modified": "Modified on the NAS",
-        "nas_missing": "Missing on the NAS",
-        "skipped": "Skipped",
-        "event": "Event",
-        "run": "Run",
-        "run_started": "starts",
-        "run_finished": "finished",
-        "ev_service_started": "Service started",
-        "ev_login": "Sign-in",
-        "ev_login_failed": "Sign-in refused",
-        "ev_user_created": "Account created",
-        "ev_password_changed": "Password changed",
-        "ev_deletions_confirmed": "Deletions authorized",
-        "ev_deletions_revoked": "Authorization withdrawn",
-        "ev_emergency_stop": "EMERGENCY STOP",
-        "ev_emergency_stop_lifted": "Emergency stop lifted",
-        "ev_restore_requested": "Restore requested",
-        "ev_rule_set": "Rule saved",
-        "ev_rule_removed": "Rule removed",
-        "ev_config_changed": "Configuration changed",
-        "candidates": "candidates",
-        "archived": "archived",
-        "skipped_n": "skipped",
-        "errors": "errors",
-        "day": "Day",
-        "since": "since",
-        "status": "status",
-        "mode": "mode",
-        "files": "files",
-        "header_runs": "One run per line. Each run's detail is in the 'runs' folder.",
-        "header_journal": "ShareCellar's permanent journal, never purged. Readable version of journal.jsonl.",
-        "header_run": "Run detail",
-    },
 }
 SKIP_REASONS: dict[str, dict[str, str]] = {
     "fr": {"pinned": "épinglé", "checked_out": "extrait (en cours de modification)", "modified_during_archive": "modifié pendant l'archivage",
            "modified_since_detection": "modifié depuis la détection", "retention_label": "étiquette de rétention", "gone": "disparu de SharePoint",
-           "no_longer_eligible": "plus assez ancien", "no_remote_hash": "pas d'empreinte côté SharePoint"},
-    "en": {"pinned": "pinned", "checked_out": "checked out", "modified_during_archive": "modified during archiving",
-           "modified_since_detection": "modified since detection", "retention_label": "retention label", "gone": "gone from SharePoint",
-           "no_longer_eligible": "no longer old enough", "no_remote_hash": "no hash on the SharePoint side"},
+           "no_longer_eligible": "plus assez ancien", "no_remote_hash": "pas d'empreinte côté SharePoint",
+           "excluded_glob": "exclu par un motif", "below_min_size": "trop petit", "above_max_size": "trop volumineux",
+           "no_modified_date": "sans date de modification", "stub": "raccourci laissé par ShareCellar", "not_a_file": "ce n'est pas un fichier",
+           "retention_label_unreadable": "étiquette de rétention illisible"},
 }  # fmt: skip
 TRIGGERS = {
     "fr": {
@@ -131,13 +90,6 @@ TRIGGERS = {
         "web": "depuis l'interface par",
         "cli": "en ligne de commande",
         "job": "action demandée",
-    },
-    "en": {
-        "schedule": "scheduled",
-        "manual": "started by hand",
-        "web": "from the web UI by",
-        "cli": "from the command line",
-        "job": "requested action",
     },
 }
 LEGACY = (("audit.jsonl", "journal.jsonl"), ("audit.log", "journal.log"))
@@ -153,10 +105,10 @@ def _local(ts: str) -> datetime:
 
 
 class AuditLog:
-    def __init__(self, directory: str | Path, language: str = "fr", multi_site: bool = False):
+    def __init__(self, directory: str | Path, multi_site: bool = False):
         self.dir = Path(directory)
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.lang = language if language in LABELS else "fr"
+        self.lang = "fr"  # journal en français uniquement
         self.multi_site = multi_site
         self.jsonl = self.dir / "journal.jsonl"
         self.text = self.dir / "journal.log"

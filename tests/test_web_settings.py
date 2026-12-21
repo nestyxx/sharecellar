@@ -85,7 +85,7 @@ def test_discover_add_preview_edit_remove(ui):
     # collision: the first site's only library forced to the NAS root while the second site has its own folder
     first = {"url": SITE, "folder": "", "libraries": [{"name": "Documents", "folder": ""}]}
     r = client.post("/api/settings/preview", json=first).json()
-    assert r["ok"] is False and "same NAS folder" in r["error"]
+    assert r["ok"] is False and "même dossier du NAS" in r["error"]
 
     upd = dict(body, enabled=False)
     assert client.put("/api/settings/sites", json=upd).status_code == 200
@@ -100,7 +100,7 @@ def test_cannot_remove_a_site_that_has_archived_files(ui):
     lib = client.get("/api/settings").json()["sites"][0]["libraries"][0]
     assert lib["tracked"] > 0
     r = client.delete("/api/settings/sites", params={"url": SITE})
-    assert r.status_code == 409 and "Pause it" in r.json()["detail"]
+    assert r.status_code == 409 and "en pause" in r.json()["detail"]
 
 
 def test_general_settings_validated_and_applied(ui):

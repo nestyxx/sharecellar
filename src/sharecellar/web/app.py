@@ -111,11 +111,11 @@ def create_app(svc: Service) -> FastAPI:
     def session(request: Request) -> dict[str, Any]:
         data = signer.read(request.cookies.get(COOKIE))
         if not data:
-            raise HTTPException(401, "authentication required")
+            raise HTTPException(401, "authentification requise")
         if request.method in MUTATING and not secrets.compare_digest(
             request.headers.get("x-csrf-token", ""), data.get("csrf", "")
         ):
-            raise HTTPException(403, "missing or invalid CSRF token")
+            raise HTTPException(403, "jeton CSRF absent ou invalide")
         return data
 
     def set_cookie(resp: Response, username: str) -> str:
@@ -132,14 +132,16 @@ def create_app(svc: Service) -> FastAPI:
             "authenticated": bool(data), "user": data["u"] if data else None,
             "csrf": data["csrf"] if data else None,
             "setup_required": setup_token["value"] is not None,
-            "language": cfg.web.language, "version": __version__, "mode": cfg.effective_mode,
+            "version": __version__, "mode": cfg.effective_mode,
         }  # fmt: skip
 
     @app.post("/api/setup")
     def setup(body: SetupBody, response: Response) -> dict[str, Any]:
         tok = setup_token["value"]
         if tok is None or not secrets.compare_digest(body.token, tok):
-            raise HTTPException(403, "invalid setup token (see the container log)")
+            raise HTTPException(
+                403, "jeton de configuration invalide (voir le journal du conteneur)"
+            )
         try:
             pw = hash_password(body.password)
         except ValueError as exc:
@@ -156,17 +158,17 @@ def create_app(svc: Service) -> FastAPI:
         ip = request.client.host if request.client else "?"
         wait = throttle.blocked_for(ip, body.username)
         if wait:
-            raise HTTPException(429, f"too many attempts, retry in {wait}s")
+            raise HTTPException(429, f"trop de tentatives, réessayez dans {wait} s")
         row = svc.db.one("SELECT * FROM users WHERE username=? COLLATE NOCASE", (body.username,))
         # verify against a dummy hash too, so timing does not reveal valid usernames
         stored = row["pw_hash"] if row else "scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAA"
         if not (verify_password(body.password, stored) and row):
             throttle.fail(ip, body.username)
-            svc.audit.event("login_failed", f"user={body.username[:40]!r} from {ip}")
-            raise HTTPException(401, "invalid username or password")
+            svc.audit.event("login_failed", f"utilisateur={body.username[:40]!r} depuis {ip}")
+            raise HTTPException(401, "identifiant ou mot de passe incorrect")
         throttle.ok(ip, body.username)
         svc.db.execute("UPDATE users SET last_login=? WHERE username=?", (iso(utcnow()), row["username"]))  # fmt: skip
-        svc.audit.event("login", f"from {ip}", actor=row["username"])
+        svc.audit.event("login", f"depuis {ip}", actor=row["username"])
         return {"ok": True, "csrf": set_cookie(response, row["username"])}
 
     @app.post("/api/logout")
@@ -225,7 +227,7 @@ def create_app(svc: Service) -> FastAPI:
     def tree(library_id: int, path: str = "", _: dict = Depends(session)) -> dict[str, Any]:
         lib_row = svc.db.one("SELECT * FROM libraries WHERE id=?", (library_id,))
         if not lib_row:
-            raise HTTPException(404, "unknown library")
+            raise HTTPException(404, "bibliothèque inconnue")
         lib = svc._lib_from_db(lib_row)
         path = path.strip("/")
         parent = svc.db.one(
@@ -233,7 +235,7 @@ def create_app(svc: Service) -> FastAPI:
             (library_id, path),
         )
         if not parent:
-            raise HTTPException(404, "folder not found (is the inventory synced?)")
+            raise HTTPException(404, "dossier introuvable (l'inventaire est-il synchronisé ?)")
         rules = planner.RuleSet.load(svc.db, library_id)
         now = utcnow()
         retention, _rt = planner.effective_retention(cfg, lib, rules, path)
@@ -280,7 +282,7 @@ def create_app(svc: Service) -> FastAPI:
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
         if not svc.db.one("SELECT 1 FROM libraries WHERE id=?", (body.library_id,)):
-            raise HTTPException(404, "unknown library")
+            raise HTTPException(404, "bibliothèque inconnue")
         path = body.path.strip("/")
         svc.db.execute(
             "INSERT INTO rules(library_id,path,kind,value,note,created_by,created_at) "
@@ -352,9 +354,9 @@ def create_app(svc: Service) -> FastAPI:
     def restore_item(cid: int, user: dict = Depends(session)) -> dict[str, Any]:
         row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] not in ("archived", "deleted"):
-            raise HTTPException(409, "only archived files can be restored")
+            raise HTTPException(409, "seuls les fichiers archivés peuvent être restaurés")
         if row["nas_state"] == "modified":
-            raise HTTPException(409, "edited on the NAS: push the NAS version instead")
+            raise HTTPException(409, "modifié sur le NAS : remontez plutôt la version du NAS")
         svc.audit.event("restore_requested", f"catalog #{cid}", actor=user["u"])
         return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
 
@@ -363,7 +365,7 @@ def create_app(svc: Service) -> FastAPI:
         """The file was edited on the NAS: put *that* version back in SharePoint."""
         row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] != "archived" or row["nas_state"] != "modified":
-            raise HTTPException(409, "this file was not modified on the NAS")
+            raise HTTPException(409, "ce fichier n'a pas été modifié sur le NAS")
         svc.audit.event("restore_requested", f"catalog #{cid} (NAS version)", actor=user["u"])
         return {"job": svc.queue_job("restore", catalog_id=cid, who=user["u"])}
 
@@ -385,7 +387,9 @@ def create_app(svc: Service) -> FastAPI:
         if not body.confirm:
             return {**info, "queued": 0}
         if len(rows) > 5000:
-            raise HTTPException(413, "more than 5000 files: restore sub-folders one at a time")
+            raise HTTPException(
+                413, "plus de 5000 fichiers : restaurez les sous-dossiers un par un"
+            )
         for r in rows:
             svc.queue_job("restore", catalog_id=r["id"], who=user["u"])
         svc.audit.event(
@@ -421,10 +425,10 @@ def create_app(svc: Service) -> FastAPI:
     def journal_download(format: str = "log", _: dict = Depends(session)) -> FileResponse:  # noqa: A002
         """The whole permanent journal as a file (human-readable .log or machine-readable .jsonl)."""
         if format not in ("log", "jsonl"):
-            raise HTTPException(422, "format must be 'log' or 'jsonl'")
+            raise HTTPException(422, "le format doit être « log » ou « jsonl »")
         f = svc.audit.text if format == "log" else svc.audit.jsonl
         if not f.exists():
-            raise HTTPException(404, "the journal is still empty")
+            raise HTTPException(404, "le journal est encore vide")
         return FileResponse(
             f, media_type="text/plain; charset=utf-8", filename=f"sharecellar-journal.{format}"
         )
@@ -445,7 +449,7 @@ def create_app(svc: Service) -> FastAPI:
     # ---------------------------------------------------------------- actions
     def _bg(name: str, fn) -> dict[str, Any]:  # type: ignore[no-untyped-def]
         if svc.run_lock.locked():
-            raise HTTPException(409, "an operation is already running")
+            raise HTTPException(409, "une opération est déjà en cours")
         threading.Thread(target=fn, name=name, daemon=True).start()
         return {"started": name}
 
@@ -474,12 +478,12 @@ def create_app(svc: Service) -> FastAPI:
     def confirm(body: ConfirmBody, user: dict = Depends(session)) -> dict[str, bool]:
         row = svc.db.one("SELECT pw_hash FROM users WHERE username=?", (user["u"],))
         if not row or not verify_password(body.password, row["pw_hash"]):
-            raise HTTPException(403, "wrong password")
+            raise HTTPException(403, "mot de passe incorrect")
         if not cfg.deletions_allowed:
             raise HTTPException(
                 409,
-                "the configuration does not allow deletions "
-                "(mode must be 'live' and safety.allow_deletions true)",
+                "la configuration n'autorise pas les suppressions "
+                "(le mode doit être « live » et safety.allow_deletions à true)",
             )
         try:
             svc.confirm_deletions(body.plan_id, user["u"])
@@ -507,7 +511,7 @@ def create_app(svc: Service) -> FastAPI:
     def change_password(body: dict[str, str], user: dict = Depends(session)) -> dict[str, bool]:
         row = svc.db.one("SELECT pw_hash FROM users WHERE username=?", (user["u"],))
         if not row or not verify_password(body.get("current", ""), row["pw_hash"]):
-            raise HTTPException(403, "wrong current password")
+            raise HTTPException(403, "mot de passe actuel incorrect")
         try:
             new = hash_password(body.get("new", ""))
         except ValueError as exc:

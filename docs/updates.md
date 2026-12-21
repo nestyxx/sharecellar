@@ -1,66 +1,57 @@
-# Updates: automatic, pinned, rollback
+# Mises à jour : automatiques, figées, retour arrière
 
-*Version française : [fr/updates.md](fr/updates.md)*
-
-## How a release reaches the NAS
+## Comment une version arrive sur le NAS
 
 ```
-git tag vX.Y.Z  ──▶  GitHub Actions builds the image (amd64 + arm64)  ──▶  ghcr.io/nestyxx/sharecellar:{X.Y.Z, X.Y, latest}
+git tag vX.Y.Z  ──▶  GitHub Actions construit l'image (amd64 + arm64)  ──▶  ghcr.io/nestyxx/sharecellar:{X.Y.Z, X.Y, latest}
                                                                               │
-                                  Watchtower (03:30, opt-in label) pulls the new image and recreates the container
-                                  Diun (optional) sends a notification when a new tag appears
+                                  Watchtower (03:30, étiquette opt-in) récupère la nouvelle image et recrée le conteneur
+                                  Diun (optionnel) envoie une notification quand une nouvelle étiquette apparaît
 ```
 
-Nothing changes on a NAS until a **release tag** is published: pushes to `main` never reach the image
-`latest`. The persisted state (SQLite) and the journal sit on volumes, so an update loses nothing, and the
-"first deletion confirmation" is stored in the database: a new version cannot start deleting by itself.
+Rien ne change sur un NAS tant qu'une **étiquette de version** n'est pas publiée : un push sur `main` n'atteint jamais l'image `latest`. L'état persistant (SQLite) et le journal sont sur des
+volumes : une mise à jour ne perd rien, et la « confirmation de première suppression » est stockée en base : une nouvelle version ne peut pas se mettre à supprimer toute seule.
 
-## Turn automatic updates on
+## Activer les mises à jour automatiques
 
-1. In your ShareCellar compose project, keep the label `com.centurylinklabs.watchtower.enable: "true"`
-   (present in `docker-compose.example.yml`).
-2. Deploy `docker-compose.autoupdate.yml` as its own project (Container Manager / Dockge):
-   Watchtower only touches containers that carry that label, once a night (03:30 by default).
-3. Check it: `docker logs watchtower` and the journal event `service_started` (it records the version).
+1. Dans votre projet compose ShareCellar, gardez l'étiquette `com.centurylinklabs.watchtower.enable: "true"` (présente dans `docker-compose.example.yml`).
+2. Déployez `docker-compose.autoupdate.yml` comme projet à part (Container Manager / Dockge) : Watchtower ne touche que les conteneurs portant cette étiquette, une fois par nuit (03:30 par défaut).
+3. Vérifiez : `docker logs watchtower` et l'événement de journal `service_started` (il enregistre la version).
 
-Security note: Watchtower mounts the Docker socket, which is root-equivalent on the host. It is pinned to a
-version, runs read-only with all capabilities dropped, has no published port. Do not expose it.
+Note de sécurité : Watchtower monte le socket Docker, équivalent root sur l'hôte. Il est figé sur une version, tourne en lecture seule avec toutes les capacités retirées, sans port publié. Ne l'exposez pas.
 
-## Pin a version (recommended for production sites)
+## Figer une version (recommandé en production)
 
-Use a version tag instead of `latest`, and update it by hand during your maintenance window:
+Utilisez une étiquette de version au lieu de `latest` et mettez-la à jour à la main pendant votre fenêtre de maintenance :
 
 ```yaml
-image: ghcr.io/nestyxx/sharecellar:0.2        # follows 0.2.x only
+image: ghcr.io/nestyxx/sharecellar:0.2        # suit uniquement la série 0.2.x
 ```
 
-Watchtower still updates within that tag (a new `0.1.x`), never across minor versions.
+Watchtower met encore à jour dans cette étiquette (un nouveau `0.2.x`), jamais d'une version mineure à l'autre.
 
-## Push a fix quickly ("something broke")
+## Pousser un correctif vite (« quelque chose a cassé »)
 
 ```bash
-git tag v0.2.1 && git push origin v0.2.1      # CI builds and publishes the image
+git tag v0.2.1 && git push origin v0.2.1      # la CI construit et publie l'image
 ```
 
-Every NAS with the opt-in label picks it up at its next 03:30, or immediately:
+Chaque NAS portant l'étiquette opt-in la récupère à 03:30, ou tout de suite :
 
 ```bash
-docker compose pull && docker compose up -d                       # on the NAS
-docker exec watchtower /watchtower --run-once --label-enable      # or force Watchtower now
+docker compose pull && docker compose up -d                       # sur le NAS
+docker exec watchtower /watchtower --run-once --label-enable      # ou forcer Watchtower maintenant
 ```
 
-## Roll back
+## Revenir en arrière
 
 ```bash
-# in the compose file, pin the previous good tag, then:
+# dans le fichier compose, figez l'étiquette précédente qui fonctionnait, puis :
 docker compose up -d
 ```
 
-If you run Watchtower, pin the tag (`:0.1.5`) so it does not climb back to `latest`.
+Si vous utilisez Watchtower, figez l'étiquette (`:0.1.5`) pour qu'il ne remonte pas à `latest`.
 
-Going back from 0.2 to 0.1.x: the logs have been moved to `logs/` (see [layout-and-logs.md](layout-and-logs.md)); 0.1.x would start a new journal in `_ShareCellar/journal/`. Copy the old files back first if you need the chain to continue.
+## Ce que montre le journal
 
-## What the journal shows
-
-Each start writes `event:service_started` with the version, the mode and whether deletions are allowed, so an
-update (or an unexpected restart) is always visible in the history.
+Chaque démarrage écrit `event:service_started` avec la version, le mode et l'état des suppressions : une mise à jour (ou un redémarrage inattendu) est toujours visible dans l'historique.

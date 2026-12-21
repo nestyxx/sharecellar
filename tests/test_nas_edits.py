@@ -92,7 +92,7 @@ def test_missing_file_is_flagged_not_acted_on(archived: Env):
 
 def test_plain_restore_still_refuses_an_edited_file(archived: Env):
     _edit_on_nas(archived)
-    with pytest.raises(RestoreError, match="corrupted"):
+    with pytest.raises(RestoreError, match="corrompue"):
         restore(archived.cfg, archived.db, archived.graph, archived.audit, _row(archived)["id"])
 
 
@@ -165,5 +165,5 @@ def test_auto_mode_gives_up_after_repeated_failures(archived: Env):
     for _ in range(5):
         nasedits.promote_due(cfg, archived.db, archived.graph, archived.audit)
     row = _row(archived)
-    assert row["attempts"] == nasedits.MAX_AUTO_ATTEMPTS and "already exists" in row["error"]
+    assert row["attempts"] == nasedits.MAX_AUTO_ATTEMPTS and "existe déjà" in row["error"]
     assert row["state"] == "archived"  # nothing lost; a person has to decide

@@ -1,14 +1,14 @@
-# Optional: automatic updates for ShareCellar (and any container carrying the opt-in label).
-# Watchtower pulls a newer image of labelled containers every night and recreates them with the
-# same settings. Only containers with  com.centurylinklabs.watchtower.enable=true  are touched.
+# Facultatif : mises à jour automatiques de ShareCellar (et de tout conteneur portant l'étiquette).
+# Watchtower récupère chaque nuit une image plus récente des conteneurs étiquetés et les recrée avec les
+# mêmes réglages. Seuls les conteneurs avec  com.centurylinklabs.watchtower.enable=true  sont touchés.
 #
-# Why this is safe enough for an archiver: the image only changes when a release is published
-# (git tag), the persisted state (SQLite) and the journal live on volumes, the first-deletion
-# confirmation stays in the database, and every start is written to the journal
-# (event "service_started" with the version). To pin or roll back, see docs/updates.md.
+# Pourquoi c'est assez sûr pour un outil d'archivage : l'image ne change que lorsqu'une version est publiée
+# (tag git), l'état conservé (SQLite) et le journal sont sur des volumes, la confirmation de la première
+# suppression reste dans la base, et chaque démarrage est écrit dans le journal
+# (événement « service démarré » avec la version). Pour figer ou revenir en arrière, voir docs/updates.md.
 #
-# Note: Watchtower needs the Docker socket (root-equivalent on the host). Keep this project off
-# the Internet. 1.7.1 is the last release compatible with Docker < 29; adapt DOCKER_API_VERSION.
+# Note : Watchtower a besoin du socket Docker (équivalent root sur l'hôte). Gardez ce projet hors
+# d'Internet. La 1.7.1 est la dernière version compatible avec Docker < 29 ; adaptez DOCKER_API_VERSION.
 services:
   watchtower:
     image: containrrr/watchtower:1.7.1
@@ -17,11 +17,11 @@ services:
     environment:
       TZ: Europe/Paris
       DOCKER_API_VERSION: "1.43"
-      WATCHTOWER_LABEL_ENABLE: "true"        # opt-in only
-      WATCHTOWER_SCHEDULE: "0 30 3 * * *"     # 03:30 every night (6 fields, seconds first)
-      WATCHTOWER_CLEANUP: "true"              # remove the old image
+      WATCHTOWER_LABEL_ENABLE: "true"        # uniquement sur étiquette
+      WATCHTOWER_SCHEDULE: "0 30 3 * * *"     # 03h30 chaque nuit (6 champs, secondes d'abord)
+      WATCHTOWER_CLEANUP: "true"              # supprime l'ancienne image
       WATCHTOWER_ROLLING_RESTART: "true"
-      # Optional notifications (shoutrrr URL), e.g. ntfy:
+      # Notifications facultatives (URL shoutrrr), par ex. ntfy :
       # WATCHTOWER_NOTIFICATION_URL: "ntfy://user:password@ntfy.example.lan/docker-updates"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

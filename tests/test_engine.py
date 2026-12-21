@@ -120,12 +120,12 @@ def test_restore_refuses_in_read_only_and_on_corrupt_archive(env: Env):
     env.archiver("live").run()
     cid = _catalog(env, OLD)["id"]
     env.graph.read_only = True
-    with pytest.raises(RestoreError, match="read-only"):
+    with pytest.raises(RestoreError, match="lecture seule"):
         restore(env.cfg, env.db, env.graph, env.audit, cid)
     env.graph.read_only = False
     f = _archive_file(env, OLD)
     f.write_bytes(f.read_bytes()[:-1] + b"X")
-    with pytest.raises(RestoreError, match="corrupted"):
+    with pytest.raises(RestoreError, match="corrompue"):
         restore(env.cfg, env.db, env.graph, env.audit, cid)
 
 

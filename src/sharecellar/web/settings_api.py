@@ -146,7 +146,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
             or not u.path.strip("/")
         ):
             raise HTTPException(
-                422, "expected a site address like https://<company>.sharepoint.com/sites/<name>"
+                422, "adresse attendue du type https://<société>.sharepoint.com/sites/<nom>"
             )
         url = f"https://{u.netloc}{u.path.rstrip('/')}"
         try:
@@ -156,10 +156,10 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
             if exc.status in (401, 403, 404):
                 raise HTTPException(
                     400,
-                    "ShareCellar cannot read this site. Check the address, and that the Entra application "
-                    "was granted access to it (Sites.Selected, see the 'Entra application' guide).",
+                    "ShareCellar ne peut pas lire ce site. Vérifiez l'adresse et que l'application Entra "
+                    "a reçu l'accès à ce site (Sites.Selected, voir le guide « Application Entra »).",
                 ) from exc
-            raise HTTPException(502, f"SharePoint answered: {exc}") from exc
+            raise HTTPException(502, f"SharePoint a répondu : {exc}") from exc
         libs = [{"name": d["name"]} for d in drives if d.get("type") in (None, "documentLibrary")]
         return {
             "url": url,
@@ -186,7 +186,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
     def add_site(body: SiteBody, user: dict = Depends(session)) -> dict[str, bool]:
         url = body.url.rstrip("/")
         if any(s["url"].lower() == url.lower() for s in current_sites()):
-            raise HTTPException(409, "this site is already configured")
+            raise HTTPException(409, "ce site est déjà configuré")
         save({"sites": [*current_sites(), _site_dict(body)]}, user["u"])
         return {"ok": True}
 
@@ -199,7 +199,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
                 sites[i] = _site_dict(body)
                 break
         else:
-            raise HTTPException(404, "unknown site")
+            raise HTTPException(404, "site inconnu")
         save({"sites": sites}, user["u"])
         return {"ok": True}
 
@@ -208,7 +208,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         sites = current_sites()
         keep = [s for s in sites if s["url"].lower() != url.rstrip("/").lower()]
         if len(keep) == len(sites):
-            raise HTTPException(404, "unknown site")
+            raise HTTPException(404, "site inconnu")
         busy = svc.db.one(
             "SELECT count(*) n FROM catalog c JOIN libraries l ON l.id=c.library_id "
             "WHERE lower(l.site_url)=? AND c.state IN ('stored','verified','deleted','archived')",
@@ -217,8 +217,8 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         if busy:
             raise HTTPException(
                 409,
-                f"{busy} file(s) of this site are archived: removing it would orphan them (restores need it). "
-                "Pause it instead (switch it off).",
+                f"{busy} fichier(s) de ce site sont archivés : le retirer les rendrait orphelins (les restaurations en ont besoin). "
+                "Mettez-le plutôt en pause (désactivez-le).",
             )
         save({"sites": keep}, user["u"])
         return {"ok": True}
@@ -237,7 +237,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         if body.unc_prefix is not None:
             changes["destination"] = {"unc_prefix": body.unc_prefix.strip()}
         if not changes:
-            raise HTTPException(422, "nothing to change")
+            raise HTTPException(422, "rien à modifier")
         save(changes, user["u"])
         return {"ok": True}
 
@@ -265,10 +265,10 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
     @app.get("/api/logs/file")
     def log_file(name: str, view: bool = False, _: dict = Depends(session)) -> Any:
         if not LOG_NAME.match(name) or ".." in name:
-            raise HTTPException(422, "invalid log name")
+            raise HTTPException(422, "nom de journal invalide")
         f = Path(svc.audit.dir) / name
         if not f.is_file():
-            raise HTTPException(404, "no such log")
+            raise HTTPException(404, "journal introuvable")
         if view:  # the end of the file, for display in the page
             size = f.stat().st_size
             with open(f, "rb") as fh:

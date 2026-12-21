@@ -81,26 +81,26 @@ def restore(
     t0 = time.monotonic()
     row = db.one("SELECT * FROM catalog WHERE id=?", (catalog_id,))
     if row is None:
-        raise RestoreError(f"catalog entry {catalog_id} not found")
+        raise RestoreError(f"entrée de catalogue {catalog_id} introuvable")
     if row["state"] not in {"archived", "deleted"}:
         raise RestoreError(
-            f"entry {catalog_id} is in state {row['state']!r}: only archived files can be restored"
+            f"l'entrée {catalog_id} est à l'état {row['state']!r} : seuls les fichiers archivés peuvent être restaurés"
         )
     lib = db.one("SELECT * FROM libraries WHERE id=?", (row["library_id"],))
     src = Path(cfg.destination.root) / row["dest_rel_path"]
     if not src.is_file():
-        raise RestoreError(f"archived file missing on the NAS: {src}")
+        raise RestoreError(f"fichier archivé introuvable sur le NAS : {src}")
     digest = quickxor_file(str(src))
     edited = digest != row["quickxor"]
     if edited and not use_nas_version:
         raise RestoreError(
-            "archived copy is corrupted (hash differs from the catalog); not restoring. "
-            "If it was edited on the NAS on purpose, push the NAS version instead."
+            "la copie archivée est corrompue (empreinte différente du catalogue) ; restauration refusée. "
+            "Si elle a été modifiée sur le NAS volontairement, remontez plutôt la version du NAS."
         )
     if getattr(graph, "read_only", True):
         raise RestoreError(
-            "read-only mode: restoring writes to SharePoint. Run with mode 'live' "
-            "(and safety.allow_deletions) to enable it."
+            "mode lecture seule : la restauration écrit dans SharePoint. Passez en mode « live » "
+            "(avec safety.allow_deletions) pour l'activer."
         )
     meta: dict[str, Any] = {}
     sc = Path(cfg.destination.root) / (row["sidecar_rel_path"] or "")
@@ -125,8 +125,8 @@ def restore(
         if existing:
             if not rename_on_conflict:
                 raise RestoreError(
-                    f"{name!r} already exists at the original location with different content; "
-                    "use rename_on_conflict to restore as a copy"
+                    f"{name!r} existe déjà à l'emplacement d'origine avec un contenu différent ; "
+                    "utilisez rename_on_conflict pour restaurer sous forme de copie"
                 )
             stem, dot, ext = name.rpartition(".")
             name = f"{stem} (restored){dot}{ext}" if dot else f"{name} (restored)"
@@ -137,7 +137,9 @@ def restore(
             ((graph.get_item(drive, item["id"]) or {}).get("file") or {}).get("hashes") or {}
         ).get("quickXorHash")
     if got != digest:
-        raise RestoreError("uploaded file does not match the archive (hash differs); stub kept")
+        raise RestoreError(
+            "le fichier envoyé ne correspond pas à l'archive (empreinte différente) ; raccourci conservé"
+        )
     f = meta.get("file", {})
     if edited:
         nas_mtime = iso(datetime.fromtimestamp(src.stat().st_mtime, tz=UTC))

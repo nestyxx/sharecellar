@@ -1,43 +1,43 @@
-# ShareCellar configuration — copy to /config/config.yaml.
-# Every value below is a placeholder. Never commit your real file (it is git-ignored).
+# Configuration de ShareCellar — à copier dans /config/config.yaml.
+# Toutes les valeurs ci-dessous sont des exemples. Ne versionnez jamais votre vrai fichier (il est ignoré par git).
 
 tenant_id: "00000000-0000-0000-0000-000000000000"
 client_id: "00000000-0000-0000-0000-000000000000"
 
 auth:
-  type: certificate                  # certificate (recommended) | secret
-  cert_path: /config/cert.pem        # public certificate uploaded to the Entra app
-  key_path: /config/key.pem          # private key — keep it in the read-only /config volume
+  type: certificate                  # certificate (recommandé) | secret
+  cert_path: /config/cert.pem        # certificat public déposé dans l'application Entra
+  key_path: /config/key.pem          # clé privée — à garder dans le volume /config en lecture seule
   # type: secret
-  # client_secret_file: /config/client_secret.txt   # or: client_secret_env: SHARECELLAR_CLIENT_SECRET
+  # client_secret_file: /config/client_secret.txt   # ou : client_secret_env: SHARECELLAR_CLIENT_SECRET
 
-# Readable logs (journal.log, runs.log, runs/) and the tamper-evident journal.jsonl are written to
-# <destination.root>/logs/ so they are kept and backed up with the archive.
-# Override with:  journal_dir: /somewhere/else
+# Les journaux lisibles (journal.log, runs.log, runs/) et le journal.jsonl infalsifiable sont écrits dans
+# <destination.root>/logs/ : ils sont conservés et sauvegardés avec l'archive.
+# Pour changer d'emplacement :  journal_dir: /ailleurs
 #
-# Sites, default retention, schedule, NAS-edit behaviour and the shortcut path can also be managed from the
-# web interface (Settings); those changes are stored in /data/settings.yaml and override this file for those
-# keys only. Mode and safety settings stay here.
+# Les sites, la rétention par défaut, la planification, le comportement des modifications faites sur le NAS et le
+# chemin des raccourcis se gèrent aussi depuis l'interface web (Paramètres) ; ces changements sont stockés dans
+# /data/settings.yaml et l'emportent sur ce fichier pour ces seules clés. Le mode et la sécurité restent ici.
 
 destination:
-  root: /archive                     # mounted NAS folder (the "cellar"): your files are written at its root
-  sidecars: hidden                   # hidden = metadata in .sharecellar/ | beside = <name>.scmeta.json next to each file
-  unc_prefix: '\\NAS\archives'      # what shortcuts point to, as seen by users (no drive letters)
-  max_path_length: 240               # keeps UNC paths usable in Windows Explorer
+  root: /archive                     # dossier du NAS monté (la « cave ») : vos fichiers sont écrits à sa racine
+  sidecars: hidden                   # hidden = métadonnées dans .sharecellar/ | beside = <nom>.scmeta.json à côté de chaque fichier
+  unc_prefix: '\\NAS\archives'      # cible des raccourcis, telle que les utilisateurs la voient (pas de lettre de lecteur)
+  max_path_length: 240               # garde des chemins réseau utilisables dans l'Explorateur Windows
 
 defaults:
-  retention: 3y                      # 90d | 18m | 3y ... measured on lastModifiedDateTime
-  mode: dry-run                      # dry-run (default) | copy (pilot, SharePoint untouched) | live
+  retention: 3y                      # 90d | 18m | 3y ... mesurée sur lastModifiedDateTime
+  mode: dry-run                      # dry-run (par défaut) | copy (pilote, SharePoint intact) | live
   max_deletions_per_run: 200
-  schedule: "0 2 * * *"              # cron, container time zone
+  schedule: "0 2 * * *"              # cron, fuseau horaire du conteneur
   min_size_bytes: 0
   max_file_size_gb: 250
 
 safety:
-  allow_deletions: false             # second key: live mode ALSO needs this to be true
-  deletion_method: recycle_bin       # recycle_bin (recoverable ~93 days) | permanent (frees quota now)
-  on_label_unreadable: skip          # skip (safe) | ignore, when a Purview label cannot be read
-  kill_switch_file: /data/STOP       # create this file to stop everything at once
+  allow_deletions: false             # deuxième verrou : le mode live exige AUSSI que ce soit true
+  deletion_method: recycle_bin       # recycle_bin (récupérable ~93 jours) | permanent (libère le quota tout de suite)
+  on_label_unreadable: skip          # skip (prudent) | ignore, quand une étiquette Purview est illisible
+  kill_switch_file: /data/STOP       # créez ce fichier pour tout arrêter d'un coup
   error_rate_threshold: 0.2
   error_rate_min_samples: 10
 
@@ -53,22 +53,21 @@ stub:
 web:
   enabled: true
   port: 8080
-  language: fr                       # fr | en
   session_hours: 12
-  secure_cookies: false              # true if you put it behind HTTPS
-  # allowed_networks: ["192.168.0.0/16"]   # default: private ranges only
+  secure_cookies: false              # true derrière du HTTPS
+  # allowed_networks: ["192.168.0.0/16"]   # par défaut : réseaux privés
 
 sites:
   - url: https://CONTOSO.sharepoint.com/sites/Compta
-    label: Comptabilité              # optional display name
-    retention: 3y                    # optional per-site default
-    # enabled: false                 # pause this site (not synced, not archived)
-    # folder: ""                     # NAS folder: "" = archive root, "Compta" = sub-folder, omitted = automatic
-    libraries:                       # explicit list: nothing is touched unless listed
+    label: Comptabilité              # nom affiché (facultatif)
+    retention: 3y                    # rétention par défaut du site (facultatif)
+    # enabled: false                 # met ce site en pause (ni synchronisé, ni archivé)
+    # folder: ""                     # dossier NAS : "" = racine de l'archive, "Compta" = sous-dossier, absent = automatique
+    libraries:                       # liste explicite : rien n'est touché hors de cette liste
       - name: Documents
-        retention: 5y                # optional per-library override
+        retention: 5y                # rétention propre à la bibliothèque (facultatif)
         exclude: ["**/Modèles/**", "*.one"]
-        # folder: Docs               # optional sub-folder (default: none if the site has one library)
-  # A second site: with several sites, each one gets its own folder (named after the site) unless you set `folder`.
+        # folder: Docs               # sous-dossier facultatif (par défaut : aucun si le site n'a qu'une bibliothèque)
+  # Un second site : avec plusieurs sites, chacun a son propre dossier (au nom du site) sauf si vous définissez `folder`.
   # - url: https://CONTOSO.sharepoint.com/sites/Direction
   #   libraries: [{name: Documents}]

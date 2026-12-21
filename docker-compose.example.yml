@@ -1,27 +1,27 @@
-# ShareCellar — portable compose file. Copy to docker-compose.yml and adapt the host paths
-# (Synology: Container Manager > Project > Create, or Dockge). See docs/synology.md.
+# ShareCellar — fichier compose portable. À copier en docker-compose.yml en adaptant les chemins de l'hôte
+# (Synology : Container Manager > Projet > Créer, ou Dockge). Voir docs/synology.md.
 services:
   sharecellar:
-    image: ghcr.io/nestyxx/sharecellar:latest   # or pin a version, e.g. :0.1.0 (see docs/updates.md)
+    image: ghcr.io/nestyxx/sharecellar:latest   # ou figez une version, par ex. :0.3.0 (voir docs/updates.md)
     container_name: sharecellar
     restart: unless-stopped
-    # Run as the owner of the shared folders. On DSM: `id <your-service-user>` over SSH.
+    # À lancer sous l'identité propriétaire des dossiers partagés. Sous DSM : `id <votre-utilisateur-de-service>` en SSH.
     user: "1026:100"
     ports:
-      - "192.168.1.10:8080:8080"   # web UI on the NAS LAN address only. NEVER expose it to the Internet.
+      - "192.168.1.10:8080:8080"   # interface web sur l'adresse locale du NAS uniquement. NE JAMAIS l'exposer sur Internet.
     environment:
       TZ: Europe/Paris
-      # Safety net while testing: forces dry-run whatever config.yaml says. Remove to go live.
+      # Filet de sécurité pendant les tests : force le dry-run quoi que dise config.yaml. À retirer pour passer en réel.
       SHARECELLAR_FORCE_DRY_RUN: "1"
-      # If auth.type is "secret": SHARECELLAR_CLIENT_SECRET: "..." (prefer a secret *file*).
+      # Si auth.type vaut « secret » : SHARECELLAR_CLIENT_SECRET: "..." (préférez un *fichier* secret).
     volumes:
       - /volume1/docker/sharecellar/config:/config:ro   # config.yaml, cert.pem, key.pem
-      - /volume1/docker/sharecellar/data:/data          # SQLite state, session key, reports, settings.yaml (web UI settings)
-      - /volume1/archives:/archive                      # the "cellar": your archived files at its root + logs/ (readable logs)
+      - /volume1/docker/sharecellar/data:/data          # état SQLite, clé de session, rapports, settings.yaml (réglages de l'interface)
+      - /volume1/archives:/archive                      # la « cave » : vos fichiers archivés à sa racine + logs/ (journaux lisibles)
     labels:
-      # Automatic updates, opt-in: picked up by docker-compose.autoupdate.yml (Watchtower).
+      # Mises à jour automatiques, sur demande : prises en charge par docker-compose.autoupdate.yml (Watchtower).
       com.centurylinklabs.watchtower.enable: "true"
-      # Version notifications (Diun), if you run it.
+      # Notifications de nouvelle version (Diun), si vous l'utilisez.
       diun.enable: "true"
     read_only: true
     tmpfs:

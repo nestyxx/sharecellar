@@ -47,10 +47,10 @@ def ensure_libraries(
         for lib in site.libraries:
             drive = drives.get(lib.name.lower())
             if not drive:
-                known = ", ".join(sorted(d["name"] for d in drives.values())) or "none"
+                known = ", ".join(sorted(d["name"] for d in drives.values())) or "aucune"
                 raise GraphError(
                     404, "libraryNotFound",
-                    f"library {lib.name!r} not found on {site.url} (available: {known})",
+                    f"bibliothèque {lib.name!r} introuvable sur {site.url} (disponibles : {known})",
                 )  # fmt: skip
             site_name = info.get("name") or site.url.rsplit("/", 1)[-1]
             db.execute(

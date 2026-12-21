@@ -1,115 +1,110 @@
-# Test protocol (read-only first)
+# Protocole de test (lecture seule d'abord)
 
-*Version française : [fr/testing.md](fr/testing.md)*
+**Règle : rien n'est supprimé dans SharePoint pendant les phases 0 à 3.** Seul le site de test désigné pour ShareCellar est utilisé. Chaque étape destructive a un retour arrière documenté.
 
-**Rule: nothing is deleted from SharePoint during phases 0–3.** Only the test site designated for ShareCellar is ever used. Each destructive step has a documented way back.
+Les tests automatisés (`pytest`, sans tenant) couvrent le moteur contre un double Graph en mémoire : reprise après plantage à chaque étape, hash différent, ETag modifié entre la copie et la suppression, arrêt d'urgence, plafonds de suppression, exclusions, restauration, l'API web et ses garde-fous (dont les paramètres multi-sites et les journaux). Les phases ci-dessous valident ce qu'un double ne peut pas : les vrais services Microsoft.
 
-Automated tests (`pytest`, no tenant) cover the engine against an in-memory Graph double: crash recovery at every step, hash mismatch, ETag change between copy and delete, kill switch, deletion caps, exclusions, restore, the web API and its security gates. The phases below validate what a double cannot: the real Microsoft services.
+## Quel site, quels droits
 
-## Which site, which rights
-
-| Phase | Site | Entra role | Writes to SharePoint |
+| Phase | Site | Rôle Entra | Écritures dans SharePoint |
 |---|---|---|---|
-| 1–2 (`auth-check`, `audit`, `plan`, dry-run) | the real site is fine | **`read`** | impossible (Microsoft refuses) |
-| 3 (`copy`) | real site (limit it with `exclude`) or a test site | **`read`** | impossible |
-| 0, `testdata`, 4 (`live`) | **dedicated test site only** | `write` on that site only | yes, on disposable files |
+| 1–2 (`auth-check`, `audit`, `plan`, dry-run) | le site réel convient | **`read`** | impossibles (Microsoft refuse) |
+| 3 (`copy`) | site réel (à limiter avec `exclude`) ou site de test | **`read`** | impossibles |
+| 0, `testdata`, 4 (`live`) | **site de test dédié uniquement** | `write` sur ce site seulement | oui, sur des fichiers jetables |
 
-With `read`, a bug or a wrong configuration cannot modify SharePoint: the API rejects the call. Start there.
+Avec `read`, un bug ou une mauvaise configuration ne peut pas modifier SharePoint : l'API rejette l'appel. Commencez par là.
 
-**Backdating files.** The last-modified date cannot be edited in the SharePoint UI, but Microsoft Graph accepts it
-(`PATCH …/items/{id}` with `fileSystemInfo.lastModifiedDateTime`) on a site where the app has `write`. `sharecellar testdata`
-does exactly that to create files that look 6, 8 or 9 years old, so the age rules can be tested for real. It refuses to
-run on a site that is not in the configuration file and needs `--yes-write`.
+**Antidater des fichiers.** La date de dernière modification ne s'édite pas dans l'interface SharePoint, mais Microsoft Graph l'accepte (`PATCH …/items/{id}` avec `fileSystemInfo.lastModifiedDateTime`) sur un site où l'application a `write`. `sharecellar testdata` le fait pour créer des fichiers qui paraissent avoir 6, 8 ou 9 ans, afin de tester réellement les règles d'âge. Il refuse de tourner sur un site absent du fichier de configuration et exige `--yes-write`.
 
-## Phase 0 — shortcuts and Graph basics (manual, ~30 min, test site only)
+## Phase 0 — raccourcis et bases de Graph (manuelle, ~30 min, site de test uniquement)
 
-Goal: know whether `.url` shortcuts to a UNC path work in a SharePoint library on your tenant, before relying on them.
+But : savoir si des raccourcis `.url` vers un chemin UNC fonctionnent dans une bibliothèque SharePoint de votre tenant, avant de s'y fier.
 
-1. In the test library, upload (browser *and* OneDrive sync client) these files, with the NAS name replaced:
+1. Dans la bibliothèque de test, envoyez (navigateur *et* client de synchronisation OneDrive) ces fichiers, en remplaçant le nom du NAS :
 
-   | File | Content |
+   | Fichier | Contenu |
    |---|---|
    | `t1.url` | `[InternetShortcut]` / `URL=file://NAS/Archives/test.txt` |
    | `t2.url` | `[InternetShortcut]` / `URL=file:////NAS/Archives/test.txt` |
    | `t3.url` | `[InternetShortcut]` / `URL=\\NAS\Archives\test.txt` |
-   | `t4.lnk` | a Windows shortcut to `\\NAS\Archives\test.txt` |
-   | `t5.txt` | plain text pointer (the fallback format) |
-2. Record in the table below: upload accepted? synced by OneDrive to a Windows PC? **double-click opens the NAS file** (LAN)? any security prompt (Mark of the Web, Protected View)? behaviour from the SharePoint web UI, Teams, a Mac, a phone?
-3. If `.url` does not work, switch `stub.type` to `txt` (or open an issue with your findings); the engine supports both.
+   | `t4.lnk` | un raccourci Windows vers `\\NAS\Archives\test.txt` |
+   | `t5.txt` | pointeur en texte brut (format de repli) |
+2. Notez dans le tableau : envoi accepté ? synchronisé par OneDrive sur un PC Windows ? **le double-clic ouvre-t-il le fichier du NAS** (réseau local) ? une alerte de sécurité (Mark of the Web, mode protégé) ? comportement depuis l'interface web SharePoint, Teams, un Mac, un téléphone ?
+3. Si `.url` ne fonctionne pas, passez `stub.type` à `txt` (ou ouvrez une issue avec vos constats) ; le moteur gère les deux.
 
-| Test | Upload | OneDrive sync | Opens on LAN PC | Prompt | Web / Teams / Mac / mobile |
+| Test | Envoi | Synchro OneDrive | S'ouvre sur un PC du réseau | Alerte | Web / Teams / Mac / mobile |
 |---|---|---|---|---|---|
 | `.url` file:// | ? | ? | ? | ? | ? |
 | `.url` file://// | ? | ? | ? | ? | ? |
 | `.url` UNC | ? | ? | ? | ? | ? |
 | `.lnk` | ? | ? | ? | ? | ? |
 
-## Phase 1 — `auth-check` and `audit` (read-only role)
+## Phase 1 — `auth-check` et `audit` (rôle lecture seule)
 
-Grant the app the **read** role on the test site (script, `-Role read`), set `mode: dry-run`, `SHARECELLAR_FORCE_DRY_RUN=1`.
+Accordez à l'application le rôle **read** sur le site de test (script, `-Role read`), mettez `mode: dry-run`, `SHARECELLAR_FORCE_DRY_RUN=1`.
 
 ```bash
-sharecellar auth-check      # tenant, app roles, site + libraries reachable, quota
+sharecellar auth-check      # tenant, rôles de l'application, site + bibliothèques joignables, quota
 sharecellar audit --probe-labels 200
 ```
 
-Pass criteria: token acquired; only `Sites.Selected`; the test site and library found; the audit report counts match what you see in SharePoint; label probe tells whether `retentionLabel` is readable.
+Critères de réussite : jeton obtenu ; seulement `Sites.Selected` ; site et bibliothèque de test trouvés ; les compteurs du rapport d'audit correspondent à ce que vous voyez dans SharePoint ; le test des étiquettes dit si `retentionLabel` est lisible.
 
-## Phase 2 — `plan` and dry-run
-
-```bash
-sharecellar plan --all       # lists candidates; nothing is copied
-sharecellar run              # dry-run: writes `detected` journal lines only
-```
-
-Pass criteria: the plan matches expectations (exclusions, pins, checked-out); `status` and the web UI agree; the journal verifies (`audit-verify`).
-
-## Phase 3 — `copy` mode (pilot, still read-only on SharePoint)
-
-Generate representative data on the **test site** (needs a write role on the *test site only*; the generator refuses other sites):
+## Phase 2 — `plan` et dry-run
 
 ```bash
-sharecellar testdata --site https://<tenant>.sharepoint.com/sites/<test-site> --library Documents --big-mb 300 --yes-write
+sharecellar plan --all       # liste les candidats ; rien n'est copié
+sharecellar run              # dry-run : n'écrit que des lignes « détecté » au journal
 ```
 
-It uploads files of various sizes with **backdated** modification dates, tricky names (accents in NFD, `#`, `%`, `&`, very long names, deep paths, empty file), a checked-out file and a large file. Then:
+Critères : le plan correspond aux attentes (exclusions, épinglages, fichiers extraits) ; `status` et l'interface web concordent ; le journal se vérifie (`audit-verify`).
+
+## Phase 3 — mode `copy` (pilote, toujours en lecture seule sur SharePoint)
+
+Générez des données représentatives sur le **site de test** (il faut un rôle d'écriture sur le *site de test uniquement* ; le générateur refuse les autres sites) :
+
+```bash
+sharecellar testdata --site https://<tenant>.sharepoint.com/sites/<site-de-test> --library Documents --big-mb 300 --yes-write
+```
+
+Il envoie des fichiers de tailles variées avec des dates de modification **antidatées**, des noms piégeux (accents en NFD, `#`, `%`, `&`, noms très longs, arborescence profonde, fichier vide), un fichier extrait et un gros fichier. Puis :
 
 ```bash
 sharecellar run --mode copy
 ```
 
-Pass criteria — the first three are the key unknowns:
+Critères de réussite — les trois premiers sont les inconnues clés :
 
-- [ ] our locally computed quickXorHash **equals** the hash SharePoint reports, on every file (else `hash_mismatch` appears in the journal and nothing is deleted);
-- [ ] the checked-out file is skipped (`skipped:checked_out`);
-- [ ] a file with a Purview label (if you can create one) is skipped;
-- [ ] files land at the root of the archive folder (same structure as SharePoint) with correct modification dates, and a metadata file under `.sharecellar/metadata/`;
-- [ ] the 300 MB file downloads in ranges; kill the container mid-download (`docker kill`) and restart: it resumes and verifies.
+- [ ] notre quickXorHash calculé localement **égale** celui que rapporte SharePoint, sur chaque fichier (sinon `hash_mismatch` apparaît au journal et rien n'est supprimé) ;
+- [ ] le fichier extrait est ignoré (`skipped:checked_out`) ;
+- [ ] un fichier portant une étiquette Purview (si vous pouvez en créer une) est ignoré ;
+- [ ] les fichiers arrivent à la racine du dossier d'archive (même arborescence que SharePoint) avec les bonnes dates de modification, et un fichier de métadonnées sous `.sharecellar/metadata/` ;
+- [ ] le fichier de 300 Mo se télécharge par plages ; tuez le conteneur en plein téléchargement (`docker kill`) et relancez : il reprend et vérifie.
 
-**Rollback:** delete the archive folder. SharePoint was not modified.
+**Retour arrière :** supprimer le dossier d'archive. SharePoint n'a pas été modifié.
 
-## Phase 4 — `live`, test site only
+## Phase 4 — `live`, site de test uniquement
 
-1. Switch the Entra grant for **that site only** to `write`.
-2. `mode: live`, `safety.allow_deletions: true`, `deletion_method: recycle_bin`, `max_deletions_per_run: 5`, remove `SHARECELLAR_FORCE_DRY_RUN`.
-3. `sharecellar plan` → **review the exact list** → `sharecellar confirm-deletions <plan-id>` (or in the UI).
+1. Passez le droit Entra de **ce site seulement** en `write`.
+2. `mode: live`, `safety.allow_deletions: true`, `deletion_method: recycle_bin`, `max_deletions_per_run: 5`, retirez `SHARECELLAR_FORCE_DRY_RUN`.
+3. `sharecellar plan` → **relisez la liste exacte** → `sharecellar confirm-deletions <plan-id>` (ou dans l'interface).
 4. `sharecellar run`.
 
-Pass criteria: file verified, deleted, **shortcut created and working**, journal complete; `sharecellar restore <ref>` puts back an identical file (hash) and removes the shortcut; interrupting a run loses nothing; then `deletion_method: permanent` and check that the **site quota really decreases** (and note whether a retention policy keeps it from dropping).
+Critères : fichier vérifié, supprimé, **raccourci créé et fonctionnel**, journal complet ; `sharecellar restore <réf>` remet un fichier identique (hash) et supprime le raccourci ; interrompre un passage ne perd rien ; puis `deletion_method: permanent` et vérifiez que le **quota du site baisse vraiment** (et notez si une politique de rétention l'en empêche).
 
-**Rollback:** recycle-bin deletes can be restored from SharePoint for ~93 days; otherwise `sharecellar restore` from the NAS.
+**Retour arrière :** les suppressions via la corbeille se restaurent depuis SharePoint pendant ~93 jours ; sinon `sharecellar restore` depuis le NAS.
 
-## Phase 5 — work on the NAS and multi-site
+## Phase 5 — travail sur le NAS et multi-sites
 
-1. Edit an archived file on the NAS: within minutes it must show as "Modified on the NAS" (*Catalog → Modified on the NAS*), then go back (manual: button; auto: after `settle_minutes`).
-2. In *Settings*, add a second site (read-only), check the NAS path preview, save, and confirm the next run inventories it.
-3. Open `logs/journal.log` on the share from a PC: the lines must be readable without any tool.
+1. Modifiez un fichier archivé sur le NAS : il doit apparaître « Modifié sur le NAS » dans les minutes qui suivent (*Catalogue → Modifiés sur le NAS*), puis remonter (manuel : bouton ; auto : après `settle_minutes`).
+2. Dans *Paramètres*, ajoutez un second site (en lecture seule), vérifiez l'aperçu du chemin NAS, enregistrez, et contrôlez que le prochain passage l'inventorie.
+3. Ouvrez `logs/journal.log` sur le partage depuis un poste : les lignes doivent être lisibles sans outil.
 
-## Integration tests (optional, need a tenant)
+## Tests d'intégration (optionnels, il faut un tenant)
 
 ```bash
-SHARECELLAR_IT_CONFIG=/path/to/test-config.yaml pytest -m integration          # read-only checks
-SHARECELLAR_IT_ALLOW_WRITE=1 SHARECELLAR_IT_CONFIG=... pytest -m integration   # also generates data + copy mode
+SHARECELLAR_IT_CONFIG=/chemin/test-config.yaml pytest -m integration          # contrôles en lecture seule
+SHARECELLAR_IT_ALLOW_WRITE=1 SHARECELLAR_IT_CONFIG=... pytest -m integration   # génère aussi des données + mode copy
 ```
 
-They are skipped unless the variable is set and never touch a site that is not in that config file.
+Ils sont ignorés tant que la variable n'est pas définie et ne touchent jamais un site absent de ce fichier de configuration.

@@ -2,145 +2,149 @@
 
 # ShareCellar
 
-**Keep SharePoint for daily work. Move what nobody touches anymore to the NAS you already paid for.**
+**SharePoint reste l'outil de travail. Ce que plus personne ne touche part dans la « cave » : le NAS que vous avez déjà payé.**
 
 [![CI](https://github.com/nestyxx/sharecellar/actions/workflows/ci.yml/badge.svg)](https://github.com/nestyxx/sharecellar/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 ![Docker](https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ED)
-![Status](https://img.shields.io/badge/status-pre--release%20v0.2-orange)
+![État](https://img.shields.io/badge/état-pré--version%20v0.2-orange)
 
-[Français](README.fr.md) · [Documentation](docs/) · [Documentation en français](docs/fr/) · [Changelog](CHANGELOG.md)
+[Documentation](docs/) · [Journal des versions](CHANGELOG.md) · [Sécurité](SECURITY.md) · [Contribuer](CONTRIBUTING.md)
 
-<img src="docs/img/ui-overview.jpg" alt="ShareCellar web interface" width="720">
+<img src="docs/img/ui-overview.jpg" alt="Interface web ShareCellar" width="720">
 
 </div>
 
-ShareCellar is a self-hosted Docker service. It archives SharePoint files **not modified for N years** to a NAS
-(Synology first), **verifies every copy by hash**, deletes the file from SharePoint to free quota, leaves a
-**shortcut** in its place and keeps a **permanent, tamper-evident audit journal** of everything it does.
-A **LAN-only web interface** lets you pin folders ("never archive"), set a retention per folder, archive **several
-SharePoint sites** each with its own retention and NAS folder, search the archive, restore files and read the full
-history. Your files land **at the root of the NAS folder you choose**, in their original structure, next to a plain-text
-`logs/` folder you can read without any tool.
+ShareCellar est un service Docker auto-hébergé. Il archive vers le NAS (Synology en priorité) les fichiers SharePoint
+**non modifiés depuis N ans**, **vérifie chaque copie par hash**, supprime le fichier de SharePoint pour libérer du quota,
+laisse un **raccourci** à sa place et tient un **journal d'audit permanent et infalsifiable**. Une **interface web
+accessible uniquement en LAN** permet d'épingler des dossiers (« ne jamais archiver »), de définir une rétention par
+dossier, d'archiver **plusieurs sites SharePoint** (chacun avec sa rétention et son dossier sur le NAS), de chercher dans
+l'archive, de restaurer et de relire tout l'historique. Vos fichiers arrivent **à la racine du dossier du NAS que vous
+choisissez**, dans leur arborescence d'origine, à côté d'un dossier `logs/` en texte brut que n'importe qui peut lire.
 
-> **Status: v0.2, pre-release.** The engine, CLI, web UI and 110+ automated tests (including crash recovery) run against
-> an in-memory Microsoft Graph double, and the whole chain (copy, hash check, deletion, quota, restore, work on the NAS)
-> has been exercised on a real tenant's dedicated test site. Validation on production data is still in progress,
-> read-only first — see [docs/testing.md](docs/testing.md) and [Known unknowns](#known-unknowns). **Start in `dry-run`.**
+> **État : v0.2, pré-version.** Moteur, CLI, interface web et plus de 110 tests automatisés (dont la reprise après plantage)
+> tournent contre un double Microsoft Graph en mémoire, et toute la chaîne (copie, vérification du hash, suppression, quota,
+> restauration, travail sur le NAS) a été éprouvée sur le site de test d'un vrai tenant. La validation sur des données de
+> production se poursuit, en lecture seule d'abord : voir [docs/testing.md](docs/testing.md) et
+> [Inconnues](#inconnues-à-valider). **Démarrez toujours en `dry-run`.**
 
-## Why
+## Pourquoi
 
-Small organisations that move everything to SharePoint hit the tenant quota (1 TB + 10 GB per licence) and extra
-storage is billed per GB per month, while they already own a NAS. ShareCellar uses the NAS as a cold-storage
-"cellar" for old files, without rclone or any third-party SaaS: it talks to Microsoft Graph directly with a
-least-privilege Entra app (`Sites.Selected`).
+Les petites structures qui mettent tout dans SharePoint atteignent le quota du tenant (1 To + 10 Go par licence), et le
+stockage supplémentaire se paie au Go et par mois, alors qu'elles possèdent déjà un NAS. ShareCellar utilise ce NAS comme
+stockage froid pour les vieux fichiers, sans rclone ni service tiers : il parle directement à Microsoft Graph avec une
+application Entra à moindre privilège (`Sites.Selected`).
 
-## How it works
+## Fonctionnement
 
 ```
-SharePoint library ──delta──▶ local inventory (SQLite) ──age ≥ retention──▶ candidates
-   candidate:  download (ranged, resumable) ─▶ verify size + quickXorHash ─▶ atomic move to the NAS + sidecar JSON
-               ─▶ delete in SharePoint (conditional on the ETag) ─▶ leave a shortcut "name (archivé).url"
-   every step: persisted in SQLite (resume after any crash) + one line in the permanent journal
+Bibliothèque SharePoint ──delta──▶ inventaire local (SQLite) ──ancienneté ≥ rétention──▶ candidats
+   candidat :  téléchargement (par plages, reprenable) ─▶ vérif. taille + quickXorHash ─▶ dépôt atomique sur le NAS + JSON
+               ─▶ suppression SharePoint (conditionnée à l'ETag) ─▶ raccourci « nom (archivé).url »
+   à chaque étape : écrit en SQLite (reprise après plantage) + une ligne dans le journal permanent
 ```
 
-## Safety, in layers
+## Sécurité, par couches
 
-| Layer | What it does |
+| Couche | Rôle |
 |---|---|
-| **Read-only Entra grant** | Test with the `read` role: Microsoft itself refuses any write |
-| **Mode** | `dry-run` (default) → `copy` (copy + verify, SharePoint never written) → `live` |
-| **Two keys** | `live` also needs `safety.allow_deletions: true`; the HTTP client rejects any non-GET call otherwise |
-| **First-deletion gate** | Deletions stay blocked until a reviewed `plan` is confirmed (`confirm-deletions`, or the UI with your password) |
-| **Verified copy** | Size + quickXorHash must match; a mismatch deletes nothing |
-| **Conditional delete** | `If-Match: <ETag>`: a file edited in the meantime survives |
-| **Limits** | `max_deletions_per_run`, error-rate circuit breaker, kill-switch file, "emergency stop" button |
-| **Exclusions** | globs, checked-out files, pinned paths, Purview retention labels (unreadable ⇒ skipped), existing shortcuts |
-| **Journal** | `<archive>/logs/journal.log` (human-readable, day by day) + `journal.jsonl` (SHA-256 hash chain, `audit-verify`); never rotated, readable and downloadable from the UI |
+| **Droit Entra en lecture seule** | Pour les tests, rôle `read` : Microsoft refuse lui-même toute écriture |
+| **Mode** | `dry-run` (défaut) → `copy` (copie + vérification, SharePoint jamais écrit) → `live` |
+| **Deux clés** | `live` exige aussi `safety.allow_deletions: true` ; le client HTTP rejette toute requête non-GET sinon |
+| **Verrou de première suppression** | Suppressions bloquées tant qu'un `plan` relu n'est pas confirmé (`confirm-deletions`, ou l'interface avec mot de passe) |
+| **Copie vérifiée** | Taille + quickXorHash identiques, sinon rien n'est supprimé |
+| **Suppression conditionnelle** | `If-Match: <ETag>` : un fichier modifié entre-temps est épargné |
+| **Limites** | `max_deletions_per_run`, disjoncteur sur le taux d'erreurs, fichier d'arrêt, bouton « arrêt d'urgence » |
+| **Exclusions** | globs, fichiers extraits, chemins épinglés, étiquettes Purview (illisible ⇒ ignoré), raccourcis existants |
+| **Journal** | `<archive>/logs/journal.log` (lisible, jour par jour) + `journal.jsonl` (chaîne SHA-256, `audit-verify`) ; jamais tourné, lisible et téléchargeable depuis l'interface |
 
-## What you get on the NAS
+## Ce que vous obtenez sur le NAS
 
 ```
 \\NAS\archives\
-├── Clients\ , Finance\ , …        your SharePoint folders, same names, same structure (at the root)
+├── Clients\ , Finance\ , …        vos dossiers SharePoint, mêmes noms, même arborescence (à la racine)
 ├── logs\
-│   ├── journal.log                 everything that happens, day by day, readable by a human
-│   ├── runs.log                    one line per run
+│   ├── journal.log                 tout ce qui se passe, jour par jour, lisible par un humain
+│   ├── runs.log                    une ligne par passage
 │   └── runs\2026-12-21_0200_run-007.log
-└── .sharecellar\                  internal (hidden): metadata of each file, temporary downloads
+└── .sharecellar\                  interne (caché) : métadonnées de chaque fichier, téléchargements temporaires
 ```
 
-Several sites? Each gets its own folder and retention, chosen in the web interface (*Settings → Add a SharePoint site*)
-— see [docs/layout-and-logs.md](docs/layout-and-logs.md).
+Plusieurs sites ? Chacun a son dossier et sa rétention, à régler dans l'interface web (*Paramètres → Ajouter un site
+SharePoint*) — voir [docs/layout-and-logs.md](docs/layout-and-logs.md).
 
-## Quick look (no tenant needed)
+## Essayer sans tenant
 
 ```bash
 pip install .            # Python ≥ 3.11
-sharecellar demo         # fake SharePoint + the real engine and web UI → http://127.0.0.1:8080
+sharecellar demo         # faux SharePoint + vrai moteur et vraie interface → http://127.0.0.1:8080
 ```
 
-## Install on a NAS
+## Installation sur un NAS
 
-1. Create the Entra app and grant it **read** access to the site — [docs/entra-setup.md](docs/entra-setup.md)
-   (script: `scripts/New-ShareCellarApp.ps1`).
-2. Deploy the container — [docs/synology.md](docs/synology.md) (`docker-compose.example.yml`, `config.example.yaml`).
-3. `sharecellar auth-check`, then `sharecellar audit` (read-only report: how much could move, by age bucket).
-4. `plan` → `run` in `dry-run` → `copy` → `live`, following [docs/testing.md](docs/testing.md).
-5. Create a web user: `docker exec -it sharecellar sharecellar user add admin` (there is no default password), then open
-   `http://<nas>:8080`: sites, retention, schedule and the NAS path of shortcuts are managed under *Settings*.
-6. Optional automatic updates: [docs/updates.md](docs/updates.md).
+1. Créer l'application Entra et lui donner l'accès **lecture** au site — [docs/entra-setup.md](docs/entra-setup.md) (script `scripts/New-ShareCellarApp.ps1`).
+2. Déployer le conteneur — [docs/synology.md](docs/synology.md) (`docker-compose.example.yml`, `config.example.yaml`).
+3. `sharecellar auth-check`, puis `sharecellar audit` (rapport en lecture seule : volume archivable par tranche d'âge).
+4. `plan` → `run` en `dry-run` → `copy` → `live`, selon [docs/testing.md](docs/testing.md).
+5. Créer un utilisateur web : `docker exec -it sharecellar sharecellar user add admin` (aucun mot de passe par défaut), puis
+   ouvrir `http://<nas>:8080` : les sites, la rétention, la planification et le chemin réseau des raccourcis se règlent dans *Paramètres*.
+6. Mises à jour automatiques (optionnel) : [docs/updates.md](docs/updates.md).
 
-## CLI
+## Travailler sur un fichier archivé
 
-`auth-check` · `sync` · `audit` · `plan` · `run [--mode]` · `confirm-deletions` · `revoke-deletions` · `restore <ref>` ·
+Le raccourci ouvre le fichier **sur le NAS**, où il peut être modifié. ShareCellar le détecte (taille et date, puis hash) et
+l'affiche « Modifié sur le NAS ». Deux modes (`nas_edits.mode`) : **manuel** (bouton « Remonter la version du NAS »)
+ou **automatique** (le fichier retourne dans SharePoint une fois laissé tranquille quelques minutes). Un dossier entier
+peut aussi être remonté en un clic. Détails : [docs/nas-edits.md](docs/nas-edits.md).
+
+## Commandes
+
+`auth-check` · `sync` · `audit` · `plan` · `run [--mode]` · `confirm-deletions` · `revoke-deletions` · `restore <réf>` ·
 `status` · `audit-verify` · `stop` / `resume` · `user` · `serve` · `demo` · `testdata`
 
 ## Documentation
 
 | | |
 |---|---|
-| [User guide](docs/user-guide.md) | the web interface, page by page |
-| [Layout, logs and multi-site settings](docs/layout-and-logs.md) | what is written on the NAS, reading the logs, several sites |
-| [Architecture and decisions](docs/architecture.md) | stack, state machine, Graph assumptions |
-| [Entra app setup](docs/entra-setup.md) | script or portal, read-only first |
-| [Synology deployment](docs/synology.md) | folders, compose, SMB, rollback |
-| [Updates](docs/updates.md) | automatic updates, pinning, rollback |
-| [Working on archived files](docs/nas-edits.md) | editing on the NAS, pushing back to SharePoint, folder restore |
-| [Configuration](docs/configuration.md) | every key of `config.yaml` |
-| [Security model](docs/security.md) | threats, controls, residual risks |
-| [Test protocol](docs/testing.md) | read-only first, phase by phase |
-| [FAQ](docs/faq.md) | common questions |
+| [Guide utilisateur](docs/user-guide.md) | l'interface web, page par page |
+| [Arborescence, journaux et multi-sites](docs/layout-and-logs.md) | ce qui est écrit sur le NAS, lire les journaux, plusieurs sites |
+| [Architecture et décisions](docs/architecture.md) | pile technique, machine à états, hypothèses Graph |
+| [Application Entra](docs/entra-setup.md) | script ou portail, lecture seule d'abord |
+| [Déploiement Synology](docs/synology.md) | dossiers, compose, SMB, retour arrière |
+| [Mises à jour](docs/updates.md) | automatiques, version figée, retour arrière |
+| [Travailler sur les fichiers archivés](docs/nas-edits.md) | modifier sur le NAS, remonter dans SharePoint, dossier entier |
+| [Configuration](docs/configuration.md) | toutes les clés de `config.yaml` |
+| [Modèle de sécurité](docs/security.md) | menaces, contrôles, risques résiduels |
+| [Protocole de test](docs/testing.md) | lecture seule d'abord, phase par phase |
+| [FAQ](docs/faq.md) | questions fréquentes |
 
-All the documentation is available in French in [`docs/fr/`](docs/fr/).
+## Limites, honnêtement
 
-## Honest limitations
+- Les raccourcis sont des fichiers `.url` vers un chemin UNC (`\\NAS\partage\…`) : ils fonctionnent **sur des postes Windows
+  du réseau local ou du VPN uniquement**, pas depuis le web, Teams, un Mac ou un mobile. Les droits sont ceux du NAS, pas de SharePoint.
+- Les fichiers archivés sortent de la recherche SharePoint et de Copilot.
+- Non conservés : le *contenu* des anciennes versions (la liste est enregistrée), les liens de partage, les commentaires, la co-édition.
+- La date de création Windows ne peut pas être posée depuis Linux (elle est dans le JSON) ; la date de modification est conservée.
+- Fichiers sous politique ou étiquette de rétention Purview, ou conservation légale : ne pas supprimer. Les étiquettes se lisent
+  via Graph quand c'est possible ; **les conservations légales sont invisibles pour Graph** : exclure ces sites.
+- Une politique de rétention qui conserve les contenus supprimés peut laisser le quota occupé. À mesurer sur votre tenant.
+- Les fichiers sont traités un par un (pas de transferts parallèles).
 
-- Shortcuts are `.url` files pointing to a UNC path (`\\NAS\share\…`): they work **on Windows machines on the LAN or VPN only**
-  — not from the web, Teams, Mac or mobile. Access rights are those of the NAS, not SharePoint.
-- Archived files leave SharePoint search, Copilot and content indexing.
-- Not preserved: full version *content* (the version list is recorded), sharing-link URLs, comments, co-authoring state
-  (see the sidecar's `not_preserved` field).
-- Windows creation time cannot be set on Linux; it is stored in the sidecar. Modification time is preserved.
-- Files under a Purview retention policy/label or a legal hold must not be deleted: labels are read through Graph when
-  possible; **legal holds are not visible through Graph** — exclude those sites/libraries.
-- A retention policy that preserves deleted content (Preservation Hold Library) can keep the quota used. Test on your tenant.
-- Files are processed one at a time (no parallel transfers).
+## Inconnues à valider
 
-## Known unknowns
+Confirmé sur le site de test d'un vrai tenant : le quickXorHash égale celui de SharePoint, `permanentDelete` fonctionne avec le
+rôle `write` et le quota baisse aussitôt, les fichiers extraits sont détectés (avec un `$select` explicite).
+Reste à confirmer ([docs/testing.md](docs/testing.md)) : synchronisation des raccourcis `.url` par OneDrive et ouverture depuis un
+poste du réseau local ; lecture de `retentionLabel` avec `Sites.Selected` sur des fichiers étiquetés ; comportement avec une
+politique de rétention qui conserve les contenus supprimés ; très grosses bibliothèques (centaines de milliers d'éléments).
 
-Confirmed on a real tenant's test site: quickXorHash equals SharePoint's value, `permanentDelete` works with the
-`write` role and the quota drops at once, checked-out files are detected (with an explicit `$select`).
-Still to confirm ([docs/testing.md](docs/testing.md)): `.url` shortcuts synced by OneDrive and opened from a LAN PC;
-reading `retentionLabel` with `Sites.Selected` on labelled files; behaviour with a retention policy that preserves
-deleted content; very large libraries (hundreds of thousands of items).
-
-## Development
+## Développement
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
 pytest && ruff check src tests
-git config core.hooksPath .githooks     # secret scan before each commit
+git config core.hooksPath .githooks     # contrôle de secrets avant chaque commit
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md). Licensed under Apache-2.0.
+Voir [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md). Licence Apache-2.0.

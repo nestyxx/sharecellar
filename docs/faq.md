@@ -1,33 +1,31 @@
 # FAQ
 
-*Version française : [fr/faq.md](fr/faq.md)*
+**Supprime-t-il quelque chose au premier démarrage ?** Non. Le mode par défaut est `dry-run`. Supprimer exige `mode: live`, `safety.allow_deletions: true`, un plan relu et une confirmation explicite.
 
-**Does it delete anything on first start?** No. The default mode is `dry-run`. Deleting needs `mode: live`, `safety.allow_deletions: true`, a reviewed plan, and an explicit confirmation.
+**Quelle date décide qu'un fichier est « ancien » ?** `lastModifiedDateTime` uniquement, jamais la date d'accès. Modifier un fichier remet son compteur à zéro.
 
-**What date decides if a file is "old"?** `lastModifiedDateTime` only, never the access date. Editing a file restarts its clock.
+**Où vont les fichiers ?** À la racine du dossier NAS choisi, avec la même arborescence que SharePoint (un niveau de dossier de plus seulement si vous archivez plusieurs sites ou bibliothèques ; voir [layout-and-logs.md](layout-and-logs.md)). Les métadonnées (identifiants, URL, auteurs, dates, hash, liste des versions, résumé des permissions, étiquette) vont dans un dossier caché `.sharecellar/`. Les noms sont nettoyés pour SMB/ext4/Btrfs et normalisés en Unicode NFC ; les collisions reçoivent un suffixe ` [id]`.
 
-**Where do the files go?** At the root of the NAS folder you chose, with the same folder structure as SharePoint (one extra folder level only when you archive several sites or libraries; see [layout-and-logs.md](layout-and-logs.md)). Metadata (ids, URL, authors, dates, hash, version list, permission summary, label) goes to a hidden `.sharecellar/` folder. Names are sanitised for SMB/ext4/Btrfs and normalised to Unicode NFC; collisions get a ` [id]` suffix.
+**Que voient les utilisateurs dans SharePoint ?** Un petit `<nom> (archivé).url` à l'ancien emplacement (même nom + un suffixe configurable, donc la recherche par nom le trouve encore). Un double-clic sur un poste Windows du réseau local/VPN ouvre le fichier depuis le NAS.
 
-**What do users see in SharePoint?** A small `<name> (archivé).url` next to where the file was (same name + a configurable suffix, so name search still finds it). Double-click on a Windows PC on the LAN/VPN opens the file from the NAS.
+**Le raccourci fonctionne-t-il depuis le navigateur, Teams, un Mac ou un téléphone ?** Non : il pointe vers un chemin SMB. C'est le principal compromis de cette conception ; voir les limites dans le README.
 
-**Can the shortcut work from the browser, Teams, Mac or phone?** No: it points at an SMB path. That is the main trade-off of this design; see the limitations in the README.
+**Le quota baisse-t-il vraiment ?** Avec `deletion_method: permanent`, oui (mesuré sur un site de test réel : immédiat), sauf si une politique de rétention garde une copie cachée. Avec `recycle_bin`, l'espace revient quand la corbeille se vide (≈ 93 jours). À mesurer dans la phase 4 de [testing.md](testing.md).
 
-**Will the quota really drop?** With `deletion_method: permanent`, yes unless a retention policy keeps a hidden copy. With `recycle_bin`, space returns when the recycle bin empties (≈ 93 days). Measure it in phase 4 of [testing.md](testing.md).
+**Et si quelqu'un modifie un fichier pendant son archivage ?** La suppression est conditionnée à l'ETag relevé à la copie. S'il a changé, le fichier SharePoint est conservé, la copie du NAS est écartée et `skipped:modified_during_archive` est journalisé.
 
-**What if someone edits a file while it is being archived?** The delete is conditional on the ETag recorded at copy time. If it changed, the SharePoint file is kept, the NAS copy is discarded and `skipped:modified_during_archive` is journaled.
+**Et si le NAS ou le conteneur plante en plein passage ?** L'état est dans SQLite après chaque étape. Relancez : il reprend (les téléchargements partiels continuent où ils s'étaient arrêtés, les hash sont recalculés).
 
-**What if the NAS or container dies mid-run?** State is in SQLite after every step. Start again: it resumes (partial downloads continue from where they stopped, hashes are recomputed).
+**Comment tout arrêter maintenant ?** `sharecellar stop` ou l'arrêt d'urgence de l'interface (crée le fichier `STOP`). `sharecellar resume` l'efface.
 
-**How do I stop everything now?** `sharecellar stop` or the UI's emergency stop (creates the `STOP` file). `sharecellar resume` clears it.
+**Comment annuler ?** Voir le tableau de retour arrière dans [synology.md](synology.md). `sharecellar restore <réf>` renvoie un fichier vérifié par hash et supprime son raccourci.
 
-**How do I undo?** See the rollback table in [synology.md](synology.md). `sharecellar restore <ref>` re-uploads a hash-verified file and removes its shortcut.
+**Faut-il être administrateur général ?** Une seule fois, pour accorder le consentement et le rôle par site. Le service en fonctionnement utilise une application à moindre privilège.
 
-**Do you need Global Admin?** Only once, to grant consent and the per-site role. The running service uses a least-privilege app.
+**Ça marche avec OneDrive ou Teams ?** Les fichiers Teams vivent dans la bibliothèque d'un site SharePoint : oui, si vous listez ce site/cette bibliothèque. OneDrive personnel est hors périmètre.
 
-**Does it work with OneDrive or Teams files?** Teams files live in a SharePoint site library: yes, if you list that site/library. Personal OneDrive is out of scope.
+**Le journal est-il purgé un jour ?** Jamais par l'outil. C'est du texte brut dans `<archive>/logs/`.
 
-**Is the journal ever purged?** Never by the tool. It is plain text in `<archive>/logs/`.
+**Peut-on archiver plusieurs sites SharePoint ?** Oui, depuis la page *Paramètres* ou `config.yaml` : chaque site a sa propre rétention et son dossier NAS.
 
-**Can I archive several SharePoint sites?** Yes, from the *Settings* page or `config.yaml`: each site gets its own retention and NAS folder.
-
-**Can I change settings without touching files on the NAS?** Yes: sites, retention, schedule, NAS-edit mode and shortcut path are editable in the web interface and apply at once.
+**Peut-on changer les réglages sans toucher aux fichiers du NAS ?** Oui : sites, rétention, planification, mode de remontée et chemin des raccourcis se modifient dans l'interface web et s'appliquent aussitôt.

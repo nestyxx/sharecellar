@@ -1,110 +1,106 @@
-# Layout on the NAS, logs and multi-site settings
+# Arborescence sur le NAS, journaux et paramètres multi-sites
 
-*Version française : [fr/layout-and-logs.md](fr/layout-and-logs.md)*
+## À quoi ressemble le dossier d'archive
 
-## What the archive folder looks like
-
-The folder you mount as `/archive` (the "cellar") holds your files **exactly as they were in SharePoint**, at its root,
-next to two reserved items:
+Le dossier monté en `/archive` (la « cave ») contient vos fichiers **exactement comme dans SharePoint**, à sa racine, à côté de
+deux éléments réservés :
 
 ```
 \\NAS\archives\
-├── Clients\                     ← your SharePoint folders, untouched names and structure
+├── Clients\                     ← vos dossiers SharePoint, noms et structure inchangés
 ├── Finance\
-├── logs\                        ← readable logs (see below)
-└── .sharecellar\                ← internal: temporary downloads + metadata (hidden)
+├── logs\                        ← journaux lisibles (voir plus bas)
+└── .sharecellar\                ← interne : téléchargements temporaires + métadonnées (caché)
 ```
 
-With **one site and one library** (the common case) the files sit at the root, as above. As soon as you archive
-several sites or libraries, ShareCellar adds one folder level so they can never mix:
+Avec **un site et une bibliothèque** (le cas courant), les fichiers sont à la racine, comme ci-dessus. Dès que vous archivez plusieurs sites
+ou bibliothèques, ShareCellar ajoute un niveau de dossier pour qu'ils ne se mélangent jamais :
 
-| Configuration | Where the files go |
+| Configuration | Où vont les fichiers |
 |---|---|
-| 1 site, 1 library | `<root>/<path in SharePoint>` |
-| 1 site, 2 libraries | `<root>/<library>/<path>` |
-| 2 sites, 1 library each | `<root>/<site name>/<path>` |
-| 2 sites, several libraries | `<root>/<site name>/<library>/<path>` |
+| 1 site, 1 bibliothèque | `<racine>/<chemin dans SharePoint>` |
+| 1 site, 2 bibliothèques | `<racine>/<bibliothèque>/<chemin>` |
+| 2 sites, 1 bibliothèque chacun | `<racine>/<nom du site>/<chemin>` |
+| 2 sites, plusieurs bibliothèques | `<racine>/<nom du site>/<bibliothèque>/<chemin>` |
 
-You can override this with `folder` on a site or a library (an empty string `""` means "the root"):
+On peut forcer ce choix avec `folder` sur un site ou une bibliothèque (une chaîne vide `""` veut dire « la racine ») :
 
 ```yaml
 sites:
   - url: https://contoso.sharepoint.com/sites/Finance
-    folder: ""                 # Finance files directly at the root
+    folder: ""                 # fichiers de Finance directement à la racine
     libraries: [{name: Documents}]
-  - url: https://contoso.sharepoint.com/sites/Management
-    folder: Management         # …and these in \\NAS\archives\Management\
+  - url: https://contoso.sharepoint.com/sites/Direction
+    folder: Direction          # …et ceux-ci dans \\NAS\archives\Direction\
     libraries: [{name: Documents}]
 ```
 
-ShareCellar **refuses to start** (and the settings page refuses to save) when two libraries would land in the same or
-in nested folders, with a message saying which ones. Folder names cannot contain `..` or `<>:"|?*`, nor start with
-`logs` or `.sharecellar`. If a SharePoint library itself contains a top-level folder called `logs`, it is stored as
-`logs (SharePoint)` so it cannot be confused with the logs.
+ShareCellar **refuse de démarrer** (et la page Paramètres refuse d'enregistrer) quand deux bibliothèques tomberaient dans le même dossier ou dans
+des dossiers imbriqués, en indiquant lesquelles. Un nom de dossier ne peut pas contenir `..` ni `<>:"|?*`, ni commencer par `logs` ou
+`.sharecellar`. Si une bibliothèque SharePoint contient elle-même un dossier `logs` à sa racine, il est stocké sous `logs (SharePoint)` pour ne
+pas être confondu avec les journaux.
 
-Changing a `folder` later does **not** move files that are already archived (they keep the path recorded in the
-catalog); it applies to new archives. Decide before the first `live` run.
+Changer un `folder` plus tard ne **déplace pas** les fichiers déjà archivés (ils gardent le chemin inscrit au catalogue) ; cela s'applique aux
+nouvelles archives. Décidez avant le premier passage en `live`.
 
-### The hidden `.sharecellar` folder
+### Le dossier caché `.sharecellar`
 
-Per-file metadata (SharePoint ids and URL, authors, dates, hash, version list, permission summary, retention label)
-is written to `.sharecellar/metadata/<same path>.json` so your folders contain **only your files**. If you prefer the
-old behaviour (a `<name>.scmeta.json` next to each file), set `destination.sidecars: beside`. Back up `.sharecellar`
-with the rest: it is how a file is linked back to its SharePoint location on restore.
+Les métadonnées de chaque fichier (identifiants et URL SharePoint, auteurs, dates, hash, liste des versions, résumé des permissions, étiquette de
+rétention) sont écrites dans `.sharecellar/metadata/<même chemin>.json` : vos dossiers ne contiennent **que vos fichiers**. Si vous préférez l'ancien
+comportement (un `<nom>.scmeta.json` à côté de chaque fichier), mettez `destination.sidecars: beside`. Sauvegardez `.sharecellar` avec le reste : c'est
+lui qui relie un fichier à son emplacement SharePoint lors d'une restauration.
 
-## The `logs` folder
+## Le dossier `logs`
 
-Everything ShareCellar does is written, in plain text, to `<archive>/logs/`:
+Tout ce que fait ShareCellar est écrit, en texte brut, dans `<archive>/logs/` :
 
-| File | What it is |
+| Fichier | Contenu |
 |---|---|
-| `journal.log` | **Read this one.** Every action, day by day, one line each: when, which run, what happened, which file, how big |
-| `runs.log` | One line per run: start time, mode, result, counts |
-| `runs/2026-12-21_0200_run-007.log` | The detail of a single run (same format as `journal.log`, only that run) |
-| `journal.jsonl` | The tamper-evident version (SHA-256 hash chain, `sharecellar audit-verify`). Machine-readable, never edit |
+| `journal.log` | **Celui à lire.** Chaque action, jour par jour, une ligne chacune : quand, quel passage, ce qui s'est passé, quel fichier, quelle taille |
+| `runs.log` | Une ligne par passage : heure de début, mode, résultat, compteurs |
+| `runs/2026-12-21_0200_run-007.log` | Le détail d'un seul passage (même format que `journal.log`, uniquement ce passage) |
+| `journal.jsonl` | La version infalsifiable (chaîne SHA-256, `sharecellar audit-verify`). Lisible par une machine, ne jamais modifier |
 
-Example `journal.log`:
+Exemple de `journal.log` :
 
 ```
 --- 2026-12-21 ---
-2026-12-21 02:00:01  #7   == Run #7 starts (live, scheduled) ==
-2026-12-21 02:00:09  #7   Copied                   Finance/Budget 2018.xlsx · 1.2 MiB
-2026-12-21 02:00:09  #7   Verified                 Finance/Budget 2018.xlsx · 1.2 MiB · size + quickXorHash match
-2026-12-21 02:00:10  #7   Deleted from SharePoint  Finance/Budget 2018.xlsx · 1.2 MiB
-2026-12-21 02:00:10  #7   Shortcut created        Finance/Budget 2018.xlsx
-2026-12-21 02:03:44  #7   == Run #7 finished: ok — 59 candidates, 52 archived, 7 skipped, 0 errors ==
+2026-12-21 02:00:01  #7   == Passage #7 démarre (live, planifié) ==
+2026-12-21 02:00:09  #7   Copié                    Finance/Budget 2018.xlsx · 1.2 MiB
+2026-12-21 02:00:09  #7   Vérifié                  Finance/Budget 2018.xlsx · 1.2 MiB · size + quickXorHash match
+2026-12-21 02:00:10  #7   Supprimé de SharePoint   Finance/Budget 2018.xlsx · 1.2 MiB
+2026-12-21 02:00:10  #7   Raccourci créé           Finance/Budget 2018.xlsx
+2026-12-21 02:03:44  #7   == Passage #7 terminé : ok — 59 candidats, 52 archivés, 7 ignorés, 0 erreurs ==
 ```
 
-The files are never rotated or purged: they are your audit trail. They are written in the language of the web
-interface (`web.language`), with times in the container's time zone (set `TZ`). With several sites, each line carries
-a `[site]` prefix. The same files can be read and downloaded from the web interface (*Journal → Log files*).
+Ces fichiers ne sont jamais tournés ni purgés : c'est votre piste d'audit. Ils sont écrits en français, avec l'heure
+du fuseau du conteneur (réglez `TZ`). Avec plusieurs sites, chaque ligne porte un préfixe `[site]`. Les mêmes fichiers se lisent et se
+téléchargent depuis l'interface web (*Journal → Fichiers de logs*).
 
-Upgrading from 0.1: at the first start the old `_ShareCellar/journal/` (or `data/audit`) content is moved to `logs/`
-with the hash chain intact, and the old folder is removed once empty.
+Mise à jour depuis la 0.1 : au premier démarrage, l'ancien contenu de `_ShareCellar/journal/` (ou `data/audit`) est déplacé dans `logs/` en gardant la
+chaîne de hash intacte, et l'ancien dossier est supprimé une fois vide.
 
-## Settings page and multi-site
+## La page Paramètres et le multi-sites
 
-*Settings* in the web interface lets an administrator:
+*Paramètres* dans l'interface web permet à un administrateur de :
 
-- **add a SharePoint site**: paste its address, ShareCellar looks it up and lists its libraries; tick the ones to
-  archive, pick the NAS folder (automatic, root, or a sub-folder), a retention for the site and, if needed, per
-  library, plus exclusions. A live preview shows the exact NAS path files will land in, and refuses collisions;
-- **pause** a site (it is neither synced nor archived), **edit** it, or **remove** it from the configuration (refused
-  while it still has archived files: pause it instead, restores need it);
-- set the **default retention**, the **schedule** (presets or any cron expression), the **NAS-edit** behaviour
-  and the **network path** used in shortcuts.
+- **ajouter un site SharePoint** : coller son adresse, ShareCellar le recherche et liste ses bibliothèques ; cocher celles à archiver, choisir le
+  dossier du NAS (automatique, racine ou sous-dossier), une rétention pour le site et, si besoin, par bibliothèque, ainsi que des exclusions. Un aperçu
+  en direct affiche le chemin exact sur le NAS et refuse les collisions ;
+- **mettre en pause** un site (ni synchronisé ni archivé), le **modifier**, ou le **retirer** de la configuration (refusé tant qu'il contient des
+  fichiers archivés : mettez-le plutôt en pause, les restaurations en ont besoin) ;
+- régler la **rétention par défaut**, la **planification** (préréglages ou expression cron), le comportement face aux **modifications sur le NAS** et le
+  **chemin réseau** utilisé dans les raccourcis.
 
-Changes apply immediately, without restarting the container (the scheduler recomputes the next run).
+Les changements s'appliquent immédiatement, sans redémarrer le conteneur (l'ordonnanceur recalcule le prochain passage).
 
-### Where the settings are stored
+### Où sont stockés les réglages
 
-`config.yaml` is mounted read-only (it also holds the certificate paths), so the web interface never rewrites it.
-Its changes go to **`/data/settings.yaml`**, which is layered **on top of** `config.yaml` for these keys only:
-`sites`, `defaults.retention`, `defaults.schedule`, `nas_edits`, `destination.unc_prefix`. The first time you save,
-the running configuration is copied into the overlay. A `.bak` of the previous overlay is kept.
+`config.yaml` est monté en lecture seule (il contient aussi les chemins du certificat) : l'interface web ne le réécrit donc jamais. Ses changements vont dans
+**`/data/settings.yaml`**, superposé à `config.yaml` pour ces seules clés : `sites`, `defaults.retention`, `defaults.schedule`, `nas_edits`,
+`destination.unc_prefix`. À la première sauvegarde, la configuration en cours est recopiée dans la surcouche. Une copie `.bak` de la précédente est conservée.
 
-Everything that matters for safety stays in `config.yaml`, deliberately out of the web interface's reach:
-`defaults.mode`, `safety.*` (allow_deletions, deletion method, limits), `auth`, `destination.root`, `web`. The
-*Security and storage* tab shows them read-only.
+Tout ce qui touche à la sécurité reste dans `config.yaml`, volontairement hors de portée de l'interface web : `defaults.mode`, `safety.*`
+(suppressions autorisées, méthode, limites), `auth`, `destination.root`, `web`. L'onglet *Sécurité et stockage* les affiche en lecture seule.
 
-> To go back to "`config.yaml` only", stop the container and delete `/data/settings.yaml`.
+> Pour revenir à « `config.yaml` seul » : arrêtez le conteneur et supprimez `/data/settings.yaml`.

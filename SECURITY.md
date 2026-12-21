@@ -1,19 +1,17 @@
-# Security policy
+# Politique de sécurité
 
-*Version française : [SECURITY.fr.md](SECURITY.fr.md)*
+## Signaler une vulnérabilité
 
-## Reporting a vulnerability
+**N'ouvrez pas de ticket public.** Utilisez le signalement privé de GitHub (onglet Security → *Report a vulnerability*) sur ce dépôt. Indiquez la version, une description et les étapes pour reproduire. Vous recevrez un accusé de réception sous quelques jours.
 
-Please **do not open a public issue**. Use GitHub's private vulnerability reporting (Security tab → *Report a vulnerability*) on this repository. Include the version, a description, and steps to reproduce. You will get an acknowledgement within a few days.
+## Périmètre
 
-## Scope
+Particulièrement intéressant : contournement de la lecture seule ou des verrous de suppression, suppression de données sans copie vérifiée, traversée de chemin dans l'archive ou le serveur de fichiers statiques, contournement de l'authentification ou de la limitation au LAN dans l'interface web, secrets apparaissant dans les journaux, falsification du journal que `audit-verify` ne détecte pas.
 
-Particularly interesting: bypass of the read-only / deletion gates, deleting data without a verified copy, path traversal in the archive or the static file server, authentication or LAN-gate bypass in the web UI, secrets appearing in logs, journal tampering that `audit-verify` fails to detect.
+## Versions prises en charge
 
-## Supported versions
+Avant la 1.0 : seule la dernière version reçoit des correctifs.
 
-Pre-1.0: only the latest release receives fixes.
+## Rappels pour les exploitants
 
-## Hardening reminders for operators
-
-Run behind the LAN only, never expose port 8080 to the Internet, use a certificate (not a secret) for Entra, grant `Sites.Selected` on the minimum set of sites, keep the NAS archive and `data/` backed up. See [docs/security.md](docs/security.md).
+Restez sur le réseau local, n'exposez jamais le port 8080 sur Internet, utilisez un certificat (pas un secret) pour Entra, accordez `Sites.Selected` sur le minimum de sites, sauvegardez l'archive du NAS et `data/`. Voir [docs/security.md](docs/security.md).

@@ -1,36 +1,37 @@
 <#
 .SYNOPSIS
-  Creates the Entra ID app registration ShareCellar needs and grants it access to chosen SharePoint
-  sites only (Sites.Selected). Read-only by default.
+  Crée l'inscription d'application Entra ID dont ShareCellar a besoin et lui donne accès aux seuls
+  sites SharePoint choisis (Sites.Selected). En lecture seule par défaut.
 
 .DESCRIPTION
-  Three independent actions, each needing an interactive sign-in with the right admin role:
+  Quatre actions indépendantes, chacune demandant une connexion interactive avec le bon rôle d'administration :
 
-    -Create      Create the app, a self-signed certificate (PEM files for the container), grant the
-                 Sites.Selected application permission (admin consent) and write a config snippet.
-                 Needs: Application Administrator / Cloud Application Administrator for the app,
-                 Privileged Role Administrator or Global Administrator for the consent.
+    -Create      Crée l'application, un certificat auto-signé (fichiers PEM pour le conteneur), accorde la
+                 permission d'application Sites.Selected (consentement administrateur) et écrit un extrait de config.
+                 Nécessite : Administrateur d'application / Administrateur d'application cloud pour l'application,
+                 Administrateur de rôle privilégié ou Administrateur général pour le consentement.
 
-    -GrantSite   Give the app a role on specific site(s). Default role: read.
-                 Needs a signed-in identity allowed to manage site permissions (Global/SharePoint
-                 administrator; the script requests the Sites.FullControl.All delegated scope).
+    -GrantSite   Donne à l'application un rôle sur un ou plusieurs sites. Rôle par défaut : read.
+                 Nécessite une identité autorisée à gérer les permissions de site (administrateur général ou
+                 SharePoint ; le script demande l'étendue déléguée Sites.FullControl.All).
 
-    -RevokeSite  Remove the app's access from specific site(s).
-    -ListSite    Show who has app-level access to the site(s).
+    -RevokeSite  Retire l'accès de l'application à un ou plusieurs sites.
+    -ListSite    Affiche qui a un accès d'application au(x) site(s).
 
-  SAFETY: -Role defaults to 'read'. A read-only grant makes it technically impossible for
-  ShareCellar to modify SharePoint, whatever its configuration says. Use -Role write only when you
-  are ready for 'live' mode (writing is required to delete files and create shortcuts).
+  SÉCURITÉ : -Role vaut « read » par défaut. Un accès en lecture seule rend techniquement impossible toute
+  modification de SharePoint par ShareCellar, quelle que soit sa configuration. N'utilisez -Role write que
+  lorsque vous êtes prêt pour le mode « live » (l'écriture est nécessaire pour supprimer les fichiers et
+  créer les raccourcis).
 
 .EXAMPLE
   ./New-ShareCellarApp.ps1 -Create -AppName "ShareCellar (test)"
-  ./New-ShareCellarApp.ps1 -GrantSite -ClientId <app-id> -SiteUrl https://CONTOSO.sharepoint.com/sites/Test
-  ./New-ShareCellarApp.ps1 -GrantSite -ClientId <app-id> -SiteUrl ... -Role write   # later, for live mode
+  ./New-ShareCellarApp.ps1 -GrantSite -ClientId <id-application> -SiteUrl https://CONTOSO.sharepoint.com/sites/Test
+  ./New-ShareCellarApp.ps1 -GrantSite -ClientId <id-application> -SiteUrl ... -Role write   # plus tard, pour le mode live
 
 .NOTES
-  Requires PowerShell 7.4+ and the Microsoft.Graph.Authentication and Microsoft.Graph.Applications
-  modules (Install-Module Microsoft.Graph -Scope CurrentUser). No secret is ever printed; the private
-  key is written to a file readable only by you.
+  Nécessite PowerShell 7.4+ et les modules Microsoft.Graph.Authentication et Microsoft.Graph.Applications
+  (Install-Module Microsoft.Graph -Scope CurrentUser). Aucun secret n'est jamais affiché ; la clé privée
+  est écrite dans un fichier lisible par vous seul.
 #>
 #Requires -Version 7.4
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Create')]
@@ -52,8 +53,8 @@ param(
   [Parameter(ParameterSetName = 'List', Mandatory)] [string[]] $SiteUrl,
   [Parameter(ParameterSetName = 'Grant')] [ValidateSet('read', 'write')] [string] $Role = 'read',
   [string] $TenantId,
-  [securestring] $AccessToken,   # pre-obtained Graph token (alternative to interactive sign-in)
-  [switch] $UseDeviceCode   # sign in with a device code (headless sessions, or another browser profile)
+  [securestring] $AccessToken,   # jeton Graph déjà obtenu (alternative à la connexion interactive)
+  [switch] $UseDeviceCode   # connexion par code d'appareil (sessions sans navigateur, ou autre profil de navigateur)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,7 +64,7 @@ function Connect-Graph([string[]] $Scopes) {
   if ($AccessToken) {
     Connect-MgGraph -AccessToken $AccessToken -NoWelcome | Out-Null
     $ctx = Get-MgContext
-    Write-Host "Using the supplied access token (tenant $($ctx.TenantId))" -ForegroundColor Cyan
+    Write-Host "Utilisation du jeton d'accès fourni (tenant $($ctx.TenantId))" -ForegroundColor Cyan
     return $ctx
   }
   $p = @{ Scopes = $Scopes; NoWelcome = $true }
@@ -71,7 +72,7 @@ function Connect-Graph([string[]] $Scopes) {
   if ($UseDeviceCode) { $p.UseDeviceCode = $true }
   Connect-MgGraph @p | Out-Null
   $ctx = Get-MgContext
-  Write-Host "Signed in to tenant $($ctx.TenantId) as $($ctx.Account)" -ForegroundColor Cyan
+  Write-Host "Connecté au tenant $($ctx.TenantId) en tant que $($ctx.Account)" -ForegroundColor Cyan
   return $ctx
 }
 
@@ -96,7 +97,7 @@ if ($Create) {
   $ctx = Connect-Graph @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All')
   $graphSp = Get-MgServicePrincipal -Filter "appId eq '$GraphAppId'"
   $sitesRole = $graphSp.AppRoles | Where-Object { $_.Value -eq 'Sites.Selected' -and $_.AllowedMemberTypes -contains 'Application' }
-  if (-not $sitesRole) { throw 'Could not find the Sites.Selected application role on Microsoft Graph.' }
+  if (-not $sitesRole) { throw "Rôle d'application Sites.Selected introuvable sur Microsoft Graph." }
 
   # Self-signed certificate, 3072-bit RSA, exported as PEM for the container.
   $rsa = [System.Security.Cryptography.RSA]::Create(3072)
@@ -113,9 +114,9 @@ if ($Create) {
     if (-not $SkipConsent) {
       New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -PrincipalId $sp.Id `
         -ResourceId $graphSp.Id -AppRoleId $sitesRole.Id | Out-Null
-      Write-Host 'Admin consent granted for Sites.Selected (no site is accessible yet).' -ForegroundColor Green
+      Write-Host "Consentement administrateur accordé pour Sites.Selected (aucun site n'est encore accessible)." -ForegroundColor Green
     } else {
-      Write-Host 'Consent skipped: grant it in Entra > App registrations > API permissions.' -ForegroundColor Yellow
+      Write-Host "Consentement ignoré : accordez-le dans Entra > Inscriptions d'applications > Autorisations de l'API." -ForegroundColor Yellow
     }
 
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -133,10 +134,10 @@ auth:
   key_path: /config/key.pem
 "@ | Set-Content -Path (Join-Path $OutDir 'config.snippet.yaml')
 
-    Write-Host "`nApp created: $AppName  (client id $($app.AppId))" -ForegroundColor Green
-    Write-Host "Files in $((Resolve-Path $OutDir).Path): cert.pem, key.pem (private - protect it), config.snippet.yaml"
-    Write-Host "Certificate expires $($cert.NotAfter.ToString('yyyy-MM-dd')) - put a reminder in your calendar."
-    Write-Host "`nNext: ./New-ShareCellarApp.ps1 -GrantSite -ClientId $($app.AppId) -SiteUrl <test site URL>   (read-only by default)"
+    Write-Host "`nApplication créée : $AppName  (ID client $($app.AppId))" -ForegroundColor Green
+    Write-Host "Fichiers dans $((Resolve-Path $OutDir).Path) : cert.pem, key.pem (privée - protégez-la), config.snippet.yaml"
+    Write-Host "Le certificat expire le $($cert.NotAfter.ToString('yyyy-MM-dd')) - mettez un rappel dans votre agenda."
+    Write-Host "`nEnsuite : ./New-ShareCellarApp.ps1 -GrantSite -ClientId $($app.AppId) -SiteUrl <adresse du site de test>   (lecture seule par défaut)"
   }
   return
 }
@@ -146,7 +147,7 @@ $null = Connect-Graph @('Sites.FullControl.All', 'Application.Read.All')
 $displayName = 'ShareCellar'
 if ($ClientId) {
   $sp = Get-MgServicePrincipal -Filter "appId eq '$ClientId'"
-  if (-not $sp) { throw "No service principal found for client id $ClientId in this tenant." }
+  if (-not $sp) { throw "Aucun principal de service trouvé pour l'ID client $ClientId dans ce tenant." }
   $displayName = $sp.DisplayName
 }
 
@@ -165,19 +166,19 @@ foreach ($url in $SiteUrl) {
     continue
   }
   if ($GrantSite) {
-    if ($existing) { Write-Host "Already has access on $url ($($existing.roles -join ',')). Revoke first to change the role." -ForegroundColor Yellow; continue }
+    if ($existing) { Write-Host "Accès déjà accordé sur $url ($($existing.roles -join ',')). Retirez-le d'abord pour changer le rôle." -ForegroundColor Yellow; continue }
     if ($PSCmdlet.ShouldProcess($url, "Grant '$Role' to $displayName")) {
       $body = @{ roles = @($Role); grantedToIdentities = @(@{ application = @{ id = $ClientId; displayName = $displayName } }) } | ConvertTo-Json -Depth 5
       Invoke-MgGraphRequest -Method POST -Uri $permUri -Body $body -ContentType 'application/json' | Out-Null
-      Write-Host "Granted '$Role' on $url" -ForegroundColor Green
+      Write-Host "Rôle '$Role' accordé sur $url" -ForegroundColor Green
     }
   }
   if ($RevokeSite) {
-    if (-not $existing) { Write-Host "No access to revoke on $url" -ForegroundColor Yellow; continue }
+    if (-not $existing) { Write-Host "Aucun accès à retirer sur $url" -ForegroundColor Yellow; continue }
     foreach ($e in $existing) {
       if ($PSCmdlet.ShouldProcess($url, "Revoke permission $($e.id)")) {
         Invoke-MgGraphRequest -Method DELETE -Uri "$permUri/$($e.id)" | Out-Null
-        Write-Host "Revoked access on $url" -ForegroundColor Green
+        Write-Host "Accès retiré sur $url" -ForegroundColor Green
       }
     }
   }

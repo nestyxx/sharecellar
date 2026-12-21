@@ -1,17 +1,15 @@
-# Documentation
-
-*Version française : [fr/](fr/README.md)*
+# Documentation en français
 
 | | |
 |---|---|
-| [user-guide.md](user-guide.md) | The web interface, page by page |
-| [layout-and-logs.md](layout-and-logs.md) | What is written on the NAS, the `logs` folder, several sites, the Settings page |
-| [entra-setup.md](entra-setup.md) | Entra application (script or portal), read-only first |
-| [synology.md](synology.md) | Deployment on a Synology NAS, rollback |
-| [updates.md](updates.md) | Automatic updates, pinning, rollback |
-| [nas-edits.md](nas-edits.md) | Editing archived files on the NAS and pushing them back |
-| [configuration.md](configuration.md) | Every key of `config.yaml` |
-| [security.md](security.md) | Threat model |
-| [testing.md](testing.md) | Test protocol |
-| [architecture.md](architecture.md) | Design decisions |
-| [faq.md](faq.md) | Questions |
+| [user-guide.md](user-guide.md) | L'interface web, page par page |
+| [layout-and-logs.md](layout-and-logs.md) | Ce qui est écrit sur le NAS, le dossier `logs`, plusieurs sites, la page Paramètres |
+| [entra-setup.md](entra-setup.md) | Application Entra (script ou portail), lecture seule d'abord |
+| [synology.md](synology.md) | Déploiement sur un NAS Synology, retour arrière |
+| [updates.md](updates.md) | Mises à jour automatiques, version figée, retour arrière |
+| [nas-edits.md](nas-edits.md) | Modifier les fichiers archivés sur le NAS et les remonter |
+| [configuration.md](configuration.md) | Toutes les clés de `config.yaml` |
+| [security.md](security.md) | Modèle de menaces |
+| [testing.md](testing.md) | Protocole de test |
+| [architecture.md](architecture.md) | Décisions de conception |
+| [faq.md](faq.md) | Questions fréquentes |

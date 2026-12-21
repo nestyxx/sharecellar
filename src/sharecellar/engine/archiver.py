@@ -279,7 +279,7 @@ class Archiver:
         row = self._row(cid)
         raw = self.graph.get_item(lib.drive_id, row["item_id"])
         if raw is None:
-            raise Skip("gone", "item no longer exists in SharePoint")
+            raise Skip("gone", "l'élément n'existe plus dans SharePoint")
         n = normalize(raw, lib.drive_id, self.cfg.stub.suffix)
         if n["is_folder"] or n["is_stub"]:
             raise Skip("not_a_file")
@@ -294,12 +294,15 @@ class Archiver:
         if not manual and modified and modified >= retention.cutoff(utcnow()):
             raise Skip("modified_since_detection")
         if not n["quickxor"]:
-            raise Skip("no_remote_hash", "SharePoint returned no quickXorHash; cannot verify")
+            raise Skip(
+                "no_remote_hash",
+                "SharePoint n'a renvoyé aucune empreinte quickXorHash ; vérification impossible",
+            )
         label_state, label = self.graph.retention_label(lib.drive_id, row["item_id"])
         if label_state == "labeled":
-            raise Skip("retention_label", f"label: {label}")
+            raise Skip("retention_label", f"étiquette : {label}")
         if label_state == "unknown" and self.cfg.safety.on_label_unreadable == "skip":
-            raise Skip("retention_label_unreadable", "cannot read Purview label; excluded by default")  # fmt: skip
+            raise Skip("retention_label_unreadable", "étiquette Purview illisible ; exclu par défaut")  # fmt: skip
         rel = [*lib.archive_parts, *map_relative_path(
             row["orig_path"].split("/"), self.cfg.destination.max_path_length
         )]  # fmt: skip
@@ -319,7 +322,7 @@ class Archiver:
         t0 = time.monotonic()
         raw = self.graph.get_item(lib.drive_id, row["item_id"])
         if raw is None:
-            raise Skip("gone", "item vanished during download")
+            raise Skip("gone", "l'élément a disparu pendant le téléchargement")
         if raw.get("eTag") != row["etag"]:
             self._discard_part(cid)
             self._set(cid, state="detected")  # changed since we looked: start over
@@ -345,12 +348,12 @@ class Archiver:
             out.flush()
             os.fsync(out.fileno())
         if part.stat().st_size != size:
-            raise OSError(f"short download: {part.stat().st_size} of {size} bytes")
+            raise OSError(f"téléchargement incomplet : {part.stat().st_size} octets sur {size}")
         digest = hasher.b64digest()
         self._audit("copied", lib, row["orig_path"], row["item_id"], size, digest,
                     row["modified"], row["rule"], t0=t0)  # fmt: skip
         if digest != row["quickxor"]:
-            raise HashMismatch(f"expected {row['quickxor']} got {digest}")
+            raise HashMismatch(f"attendu {row['quickxor']}, obtenu {digest}")
         self._set(cid, state="verified")
         self._audit("verified", lib, row["orig_path"], row["item_id"], size, digest,
                     row["modified"], row["rule"], detail="size + quickXorHash match", t0=t0)  # fmt: skip
@@ -385,7 +388,7 @@ class Archiver:
                     rel, final = cand_rel, cand
                     break
             else:
-                raise FileNotFoundError("neither the temporary copy nor the final file exists")
+                raise FileNotFoundError("ni la copie temporaire ni le fichier final n'existent")
         mtime = (parse_iso(row["modified"]) or utcnow()).timestamp()
         os.utime(final, (mtime, mtime))
         sidecar = self._sidecar_path(rel)
@@ -485,7 +488,7 @@ class Archiver:
     def _step_delete(self, cid: int, lib: Library) -> None:
         row = self._row(cid)
         if self.stats.deletions >= self.cfg.defaults.max_deletions_per_run:
-            raise StopRun(f"max_deletions_per_run ({self.cfg.defaults.max_deletions_per_run}) reached")  # fmt: skip
+            raise StopRun(f"max_deletions_per_run ({self.cfg.defaults.max_deletions_per_run}) atteint")  # fmt: skip
         t0 = time.monotonic()
         raw = self.graph.get_item(lib.drive_id, row["item_id"])
         if raw is None:  # someone else removed it: our verified copy is simply a backup now
@@ -496,11 +499,13 @@ class Archiver:
             return self._abort_modified(cid, lib, row)
         if n["checked_out"]:  # someone is editing it right now: never delete under their hands
             self._remove_copy(row)
-            raise Skip("checked_out", "checked out just before deletion; SharePoint copy kept")
+            raise Skip(
+                "checked_out", "extrait juste avant la suppression ; copie SharePoint conservée"
+            )
         self._recheck_rules_before_delete(row, lib, n)
         # Final guard, in the class that actually performs the delete.
         if not self.cfg.deletions_allowed or getattr(self.graph, "read_only", True):
-            raise StopRun("deletions are not enabled")
+            raise StopRun("les suppressions ne sont pas activées")
         try:
             self.graph.delete_item(
                 lib.drive_id, row["item_id"], row["etag"],
@@ -533,12 +538,12 @@ class Archiver:
             else:
                 state, label = self.graph.retention_label(lib.drive_id, row["item_id"])
                 if state == "labeled":
-                    reason = ("retention_label", f"label: {label}")
+                    reason = ("retention_label", f"étiquette : {label}")
                 elif state == "unknown" and self.cfg.safety.on_label_unreadable == "skip":
-                    reason = ("retention_label_unreadable", "cannot read Purview label")
+                    reason = ("retention_label_unreadable", "étiquette Purview illisible")
         if reason:
             self._remove_copy(row)
-            raise Skip(reason[0], f"{reason[1]}; SharePoint copy kept")
+            raise Skip(reason[0], f"{reason[1]} ; copie SharePoint conservée")
 
     def _remove_copy(self, row: Any) -> None:
         for rel in (row["dest_rel_path"], row["sidecar_rel_path"]):
@@ -547,7 +552,9 @@ class Archiver:
 
     def _abort_modified(self, cid: int, lib: Library, row: Any) -> None:
         self._remove_copy(row)
-        raise Skip("modified_during_archive", "file changed after the copy; SharePoint copy kept")
+        raise Skip(
+            "modified_during_archive", "fichier modifié après la copie ; copie SharePoint conservée"
+        )
 
     # ---- step 5: shortcut -----------------------------------------------------------
     def _step_stub(self, cid: int, lib: Library) -> None:
@@ -556,7 +563,7 @@ class Archiver:
         name = stub_name(self.cfg, row["name"])
         parent = row["parent_id"]
         if not parent:
-            raise RuntimeError("unknown parent folder; cannot place the shortcut")
+            raise RuntimeError("dossier parent inconnu ; impossible de placer le raccourci")
         existing = self.graph.child_by_name(lib.drive_id, parent, name)
         if existing:
             stub_id = existing["id"]
@@ -605,18 +612,22 @@ class Archiver:
         self.root.mkdir(parents=True, exist_ok=True)
         free = shutil.disk_usage(self.root).free
         if free < size + DISK_RESERVE:
-            raise StopRun(f"not enough free space on the archive volume ({free} B free)")
+            raise StopRun(
+                f"espace libre insuffisant sur le volume d'archive ({free} octets libres)"
+            )
 
     def _check_kill_switch(self) -> None:
         if os.path.exists(self.cfg.safety.kill_switch_file):
-            raise StopRun(f"kill switch file present: {self.cfg.safety.kill_switch_file}")
+            raise StopRun(f"fichier d'arrêt d'urgence présent : {self.cfg.safety.kill_switch_file}")
 
     def _check_error_rate(self) -> None:
         s = self.stats
         if s.processed >= self.cfg.safety.error_rate_min_samples and (
             s.errors / s.processed > self.cfg.safety.error_rate_threshold
         ):
-            raise StopRun(f"error rate too high ({s.errors}/{s.processed}); aborting run")
+            raise StopRun(
+                f"taux d'erreurs trop élevé ({s.errors}/{s.processed}) ; passage interrompu"
+            )
 
     def _audit(self, action: str, lib: Library, path: str, item_id: str, size=None, qx=None,
                modified=None, rule=None, detail=None, t0: float | None = None) -> None:  # fmt: skip
