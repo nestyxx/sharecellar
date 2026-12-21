@@ -1,0 +1,242 @@
+"""Rules (pins / custom retention) and candidate selection. Read-only: touches no remote."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from ..config import AppConfig
+from ..db import Database
+from ..util import GlobSet, Retention, human_size, parse_iso, utcnow
+from .inventory import Library
+
+
+def ancestors(path: str, include_self: bool = True) -> list[str]:
+    """'a/b/c.txt' -> ['a/b/c.txt', 'a/b', 'a', ''] (nearest first)."""
+    parts = [p for p in path.split("/") if p]
+    out = ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
+    if not include_self and out:
+        out = out[1:]
+    return [*out, ""]
+
+
+@dataclass
+class RuleSet:
+    """Rules of one library, resolved by nearest ancestor (inheritance to sub-items)."""
+
+    never: dict[str, str] = field(default_factory=dict)  # path -> note
+    retention: dict[str, str] = field(default_factory=dict)  # path -> duration
+
+    @classmethod
+    def load(cls, db: Database, library_id: int) -> RuleSet:
+        rs = cls()
+        for r in db.query("SELECT path, kind, value, note FROM rules WHERE library_id=?", (library_id,)):
+            p = r["path"].strip("/")
+            if r["kind"] == "never":
+                rs.never[p] = r["note"] or ""
+            else:
+                rs.retention[p] = r["value"]
+        return rs
+
+    def pinned_by(self, path: str) -> str | None:
+        for a in ancestors(path):
+            if a in self.never:
+                return a or "/"
+        return None
+
+    def retention_for(self, path: str) -> tuple[str, str] | None:
+        for a in ancestors(path):
+            if a in self.retention:
+                return a or "/", self.retention[a]
+        return None
+
+
+@dataclass
+class Candidate:
+    library: Library
+    item_id: str
+    path: str
+    name: str
+    size: int
+    modified: str
+    etag: str | None
+    quickxor: str | None
+    rule: str  # human-readable: "retention 3y (library default)"
+    age_days: int
+
+
+@dataclass
+class PlanResult:
+    candidates: list[Candidate] = field(default_factory=list)
+    skipped: Counter = field(default_factory=Counter)
+    skipped_bytes: Counter = field(default_factory=Counter)
+
+    @property
+    def total_bytes(self) -> int:
+        return sum(c.size for c in self.candidates)
+
+    def summary(self) -> str:
+        lines = [f"{len(self.candidates)} file(s) to archive, {human_size(self.total_bytes)}"]
+        for k, n in sorted(self.skipped.items()):
+            lines.append(f"  skipped:{k} = {n} ({human_size(self.skipped_bytes[k])})")
+        return "\n".join(lines)
+
+
+def effective_retention(
+    cfg: AppConfig, lib: Library, rules: RuleSet, path: str
+) -> tuple[Retention, str]:
+    over = rules.retention_for(path)
+    if over:
+        where, value = over
+        return Retention.parse(value), f"retention {value} (rule on /{where.strip('/')})"
+    r = cfg.retention_for(lib.site_cfg, lib.lib_cfg)
+    src = "library" if lib.lib_cfg.retention else ("site" if lib.site_cfg.retention else "default")
+    return r, f"retention {r} ({src})"
+
+
+def iter_candidates(
+    cfg: AppConfig,
+    db: Database,
+    lib: Library,
+    *,
+    now: datetime | None = None,
+    tally: PlanResult | None = None,
+    include_pinned: bool = False,
+) -> Iterator[Candidate]:
+    """Yield files old enough to archive. Exclusion reasons are counted into ``tally``."""
+    now = now or utcnow()
+    rules = RuleSet.load(db, lib.id)
+    globs = GlobSet(lib.lib_cfg.exclude)
+    already = {
+        r["item_id"]
+        for r in db.query(
+            "SELECT item_id FROM catalog WHERE drive_id=? AND state IN "
+            "('archived','restored')",
+            (lib.drive_id,),
+        )
+    }
+
+    restored = {
+        r["orig_path"]: parse_iso(r["restored_at"])
+        for r in db.query(
+            "SELECT orig_path, restored_at FROM catalog WHERE library_id=? AND state='restored'",
+            (lib.id,),
+        )
+    }
+
+    def skip(reason: str, size: int) -> None:
+        if tally is not None:
+            tally.skipped[reason] += 1
+            tally.skipped_bytes[reason] += size
+
+    rows = db.query(
+        "SELECT * FROM items WHERE library_id=? AND is_folder=0 AND is_root=0 "
+        "ORDER BY modified ASC, item_id ASC",
+        (lib.id,),
+    )
+    for r in rows:
+        size, path = int(r["size"] or 0), r["path"]
+        if r["item_id"] in already:
+            continue
+        if r["is_stub"]:
+            skip("stub", size)
+            continue
+        modified = parse_iso(r["modified"])
+        if modified is None:
+            skip("no_modified_date", size)
+            continue
+        retention, rule_txt = effective_retention(cfg, lib, rules, path)
+        if modified >= retention.cutoff(now):
+            continue  # simply too recent: not worth reporting
+        ra = restored.get(path)
+        if ra is not None and ra >= retention.cutoff(now):
+            continue  # restored on purpose: the retention clock restarts at the restore date
+        pin = rules.pinned_by(path)
+        if pin and not include_pinned:
+            skip("pinned", size)
+            continue
+        if r["checked_out"]:
+            skip("checked_out", size)
+            continue
+        g = globs.match(path)
+        if g:
+            skip("excluded_glob", size)
+            continue
+        if size < cfg.defaults.min_size_bytes:
+            skip("below_min_size", size)
+            continue
+        if size > cfg.defaults.max_file_size_gb * 1024**3:
+            skip("above_max_size", size)
+            continue
+        yield Candidate(
+            library=lib,
+            item_id=r["item_id"],
+            path=path,
+            name=r["name"],
+            size=size,
+            modified=r["modified"],
+            etag=r["etag"],
+            quickxor=r["quickxor"],
+            rule=rule_txt,
+            age_days=(now - modified).days,
+        )
+
+
+def build_plan(
+    cfg: AppConfig, db: Database, libs: list[Library], *, now: datetime | None = None
+) -> PlanResult:
+    plan = PlanResult()
+    for lib in libs:
+        plan.candidates.extend(iter_candidates(cfg, db, lib, now=now, tally=plan))
+    return plan
+
+
+def plan_digest(plan: PlanResult) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    for c in sorted(plan.candidates, key=lambda c: (c.library.id, c.item_id)):
+        h.update(f"{c.library.drive_id}|{c.item_id}|{c.etag}\n".encode())
+    return h.hexdigest()[:16]
+
+
+def item_status(
+    cfg: AppConfig, db: Database, lib: Library, rules: RuleSet, row: Any, now: datetime
+) -> dict[str, Any]:
+    """Status of one inventory row for the UI: active / archivable / pinned / archived / stub."""
+    path = row["path"]
+    if row["is_stub"]:
+        return {"status": "stub"}
+    pin = rules.pinned_by(path)
+    cat = db.one(
+        "SELECT state FROM catalog WHERE drive_id=? AND item_id=?", (lib.drive_id, row["item_id"])
+    )
+    if cat and cat["state"] == "archived":
+        return {"status": "archived"}
+    if pin is not None:
+        return {"status": "pinned", "pinned_by": pin}
+    if row["is_folder"]:
+        return {"status": "active"}
+    modified = parse_iso(row["modified"])
+    retention, rule_txt = effective_retention(cfg, lib, rules, path)
+    if modified is None:
+        return {"status": "active"}
+    due = _add(modified, retention)
+    if modified < retention.cutoff(now):
+        return {"status": "archivable", "due": due.date().isoformat(), "rule": rule_txt}
+    return {"status": "active", "due": due.date().isoformat(), "rule": rule_txt}
+
+
+def _add(dt: datetime, r: Retention) -> datetime:
+    """dt + retention (inverse of Retention.cutoff, used only to show a due date)."""
+    import calendar
+    from datetime import timedelta
+
+    total = dt.year * 12 + (dt.month - 1) + r.years * 12 + r.months
+    year, month = divmod(total, 12)
+    month += 1
+    day = min(dt.day, calendar.monthrange(year, month)[1])
+    return dt.replace(year=year, month=month, day=day) + timedelta(days=r.days)

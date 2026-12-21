@@ -1,0 +1,554 @@
+"""The archiving pipeline: one per-file state machine, persisted in SQLite after every step.
+
+    detected -> downloading -> verified -> stored -> deleted -> archived
+                                              |          |
+                                              |          +- (stub missing? re-created on resume)
+                                              +- stays here in ``copy`` mode / until deletions
+                                                 are allowed and confirmed
+
+Nothing is removed from SharePoint before the copy is hash-verified, and the delete is
+conditional on the ETag we copied (``If-Match``), so a file edited in the meantime survives.
+Every step is idempotent: killing the process anywhere and running again continues safely.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .. import __version__
+from ..auditlog import AuditLog
+from ..config import AppConfig
+from ..db import Database
+from ..graph.api import GraphAPI, GraphNotFound, GraphPreconditionFailed
+from ..quickxorhash import QuickXorHash
+from ..util import iso, map_relative_path, parse_iso, utcnow
+from . import planner
+from .inventory import Library, ensure_libraries, normalize, sync_library
+from .stubs import build_stub, stub_name
+
+log = logging.getLogger("sharecellar.archiver")
+
+MAX_ATTEMPTS = 5
+SKIP_RECHECK_DAYS = 7
+SIDECAR_SUFFIX = ".scmeta.json"
+TMP_DIR = ".sharecellar-tmp"
+DISK_RESERVE = 1024**3
+
+
+class StopRun(Exception):
+    """Graceful, run-wide stop (kill switch, no disk space, error rate, deletion cap)."""
+
+
+class Skip(Exception):
+    def __init__(self, reason: str, detail: str = ""):
+        self.reason, self.detail = reason, detail
+        super().__init__(reason)
+
+
+class HashMismatch(Exception):
+    pass
+
+
+@dataclass
+class RunStats:
+    candidates: int = 0
+    archived: int = 0
+    errors: int = 0
+    skipped: int = 0
+    bytes_archived: int = 0
+    deletions: int = 0
+    processed: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+class Archiver:
+    def __init__(
+        self,
+        cfg: AppConfig,
+        db: Database,
+        graph: GraphAPI,
+        audit: AuditLog,
+        *,
+        progress: Callable[[str], None] | None = None,
+    ):
+        self.cfg, self.db, self.graph, self.audit = cfg, db, graph, audit
+        self.progress = progress or (lambda msg: None)
+        self.root = Path(cfg.destination.root)
+        self.run_id: int | None = None
+        self.mode = cfg.effective_mode
+        self.stats = RunStats()
+        self._libs: dict[int, Library] = {}
+
+    # ================================================================ public
+    def run(self, *, trigger: str = "manual", force_items: list[str] | None = None) -> int:
+        """Run one archiving pass. ``force_items`` = "archive now" for specific item ids."""
+        self.stats = RunStats()
+        self.run_id = self.db.insert(
+            "INSERT INTO runs(started_at, mode, trigger, status) VALUES (?,?,?,'running')",
+            (iso(utcnow()), self.mode, trigger),
+        )
+        status, note = "ok", ""
+        try:
+            self._check_kill_switch()
+            libs = ensure_libraries(self.cfg, self.db, self.graph)
+            self._libs = {lib.id: lib for lib in libs}
+            for lib in libs:
+                self.progress(f"inventory: {lib.site_url} / {lib.name}")
+                sync_library(self.cfg, self.db, self.graph, lib)
+            if self.mode == "dry-run":
+                self._dry_run(libs)
+            else:
+                self._live(libs, force_items)
+        except StopRun as exc:
+            status, note = "stopped", str(exc)
+            self.progress(f"stopped: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            log.exception("run failed")
+            status, note = "failed", f"{type(exc).__name__}: {exc}"[:500]
+        finally:
+            self.db.execute(
+                "UPDATE runs SET finished_at=?, status=?, candidates=?, archived=?, errors=?, "
+                "skipped=?, bytes_archived=?, note=? WHERE id=?",
+                (iso(utcnow()), status, self.stats.candidates, self.stats.archived,
+                 self.stats.errors, self.stats.skipped, self.stats.bytes_archived,
+                 note or "; ".join(self.stats.notes) or None, self.run_id),
+            )  # fmt: skip
+        return int(self.run_id or 0)
+
+    # ============================================================== dry-run
+    def _dry_run(self, libs: list[Library]) -> None:
+        for lib in libs:
+            for cand in planner.iter_candidates(self.cfg, self.db, lib):
+                self.stats.candidates += 1
+                key = (lib.drive_id, cand.item_id, cand.etag or "")
+                seen = self.db.one(
+                    "SELECT 1 FROM detected WHERE drive_id=? AND item_id=? AND etag=?", key
+                )
+                if seen:
+                    continue
+                self.db.execute(
+                    "INSERT OR IGNORE INTO detected VALUES (?,?,?,?)", (*key, iso(utcnow()))
+                )
+                self._audit("detected", lib, cand.path, cand.item_id, cand.size, cand.quickxor,
+                            cand.modified, cand.rule, detail="dry-run: nothing is copied or deleted")  # fmt: skip
+
+    # ================================================================== live
+    def _live(self, libs: list[Library], force_items: list[str] | None = None) -> None:
+        if force_items:
+            self._queue_forced(force_items)
+        self._queue_candidates(libs)
+        todo = self.db.query(
+            "SELECT * FROM catalog WHERE state IN ('detected','downloading','verified','stored',"
+            "'deleted') AND attempts < ? ORDER BY "
+            "CASE state WHEN 'deleted' THEN 0 WHEN 'stored' THEN 1 WHEN 'verified' THEN 2 "
+            "WHEN 'downloading' THEN 3 ELSE 4 END, id",
+            (MAX_ATTEMPTS,),
+        )
+        self.stats.candidates = len(todo)
+        for row in todo:
+            self._check_kill_switch()
+            self._check_error_rate()
+            self._process(row["id"])
+
+    def _queue_candidates(self, libs: list[Library]) -> None:
+        for lib in libs:
+            for cand in planner.iter_candidates(self.cfg, self.db, lib):
+                cat = self.db.one(
+                    "SELECT * FROM catalog WHERE drive_id=? AND item_id=?",
+                    (lib.drive_id, cand.item_id),
+                )
+                if cat:
+                    if cat["state"] != "skipped":
+                        continue  # already in flight / archived
+                    recent = (utcnow() - (parse_iso(cat["updated_at"]) or utcnow())).days
+                    if cat["etag"] == cand.etag and recent < SKIP_RECHECK_DAYS:
+                        continue
+                    self.db.execute(
+                        "UPDATE catalog SET state='detected', attempts=0, error=NULL, etag=?, "
+                        "size=?, quickxor=?, modified=?, rule=?, updated_at=? WHERE id=?",
+                        (cand.etag, cand.size, cand.quickxor, cand.modified, cand.rule,
+                         iso(utcnow()), cat["id"]),
+                    )  # fmt: skip
+                    continue
+                self._insert_catalog(lib, cand.item_id, cand.path, cand.name, cand.size,
+                                     cand.quickxor, cand.etag, cand.modified, cand.rule)  # fmt: skip
+                self._audit("detected", lib, cand.path, cand.item_id, cand.size, cand.quickxor,
+                            cand.modified, cand.rule)  # fmt: skip
+
+    def _queue_forced(self, item_ids: list[str]) -> None:
+        for iid in item_ids:
+            r = self.db.one("SELECT * FROM items WHERE item_id=? AND is_folder=0", (iid,))
+            if not r:
+                continue
+            lib = self._libs.get(r["library_id"])
+            if lib is None:
+                continue
+            rules = planner.RuleSet.load(self.db, lib.id)
+            if rules.pinned_by(r["path"]) is not None or r["is_stub"]:
+                self._audit("skipped:pinned", lib, r["path"], iid, r["size"], detail="archive-now refused")  # fmt: skip
+                continue
+            if self.db.one("SELECT 1 FROM catalog WHERE drive_id=? AND item_id=? AND state != 'skipped'", (lib.drive_id, iid)):  # fmt: skip
+                continue
+            self.db.execute("DELETE FROM catalog WHERE drive_id=? AND item_id=?", (lib.drive_id, iid))  # fmt: skip
+            self._insert_catalog(lib, iid, r["path"], r["name"], r["size"], r["quickxor"],
+                                 r["etag"], r["modified"], "manual (archive now)")  # fmt: skip
+
+    def _insert_catalog(self, lib, item_id, path, name, size, qx, etag, modified, rule) -> int:
+        now = iso(utcnow())
+        parent = self.db.one(
+            "SELECT parent_id FROM items WHERE drive_id=? AND item_id=?", (lib.drive_id, item_id)
+        )
+        return self.db.insert(
+            "INSERT INTO catalog(drive_id,item_id,library_id,parent_id,orig_path,name,state,size,"
+            "quickxor,etag,modified,rule,created_at,updated_at,run_id) "
+            "VALUES (?,?,?,?,?,?,'detected',?,?,?,?,?,?,?,?)",
+            (lib.drive_id, item_id, lib.id, parent["parent_id"] if parent else None, path, name,
+             size, qx, etag, modified, rule, now, now, self.run_id),
+        )  # fmt: skip
+
+    # ============================================================ state machine
+    def _process(self, cid: int) -> None:
+        t0 = time.monotonic()
+        row = self._row(cid)
+        lib = self._libs.get(row["library_id"])
+        if lib is None:
+            return
+        self.stats.processed += 1
+        try:
+            while True:
+                state = self._row(cid)["state"]
+                if state == "detected":
+                    self._step_prepare(cid, lib)
+                elif state == "downloading":
+                    self._step_download(cid, lib)
+                elif state == "verified":
+                    self._step_store(cid, lib)
+                elif state == "stored":
+                    if not self._deletions_enabled():
+                        return  # copy mode / unconfirmed: the verified copy is kept, no delete
+                    self._step_delete(cid, lib)
+                elif state == "deleted":
+                    self._step_stub(cid, lib)
+                else:
+                    break
+            r = self._row(cid)
+            if r["state"] == "archived":
+                self.stats.archived += 1
+                self.stats.bytes_archived += int(r["size"] or 0)
+        except Skip as s:
+            self._discard_part(cid)
+            self._set(cid, state="skipped", error=s.reason, part_path=None)
+            self.stats.skipped += 1
+            self._audit(f"skipped:{s.reason}", lib, row["orig_path"], row["item_id"], row["size"],
+                        row["quickxor"], row["modified"], row["rule"], detail=s.detail or None,
+                        t0=t0)  # fmt: skip
+        except HashMismatch as exc:
+            self._discard_part(cid)
+            self._bump(cid, str(exc), reset_state="detected")
+            self.stats.errors += 1
+            self._audit("error", lib, row["orig_path"], row["item_id"], row["size"],
+                        detail=f"hash mismatch, nothing deleted: {exc}", t0=t0)  # fmt: skip
+        except StopRun:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self._bump(cid, f"{type(exc).__name__}: {exc}")
+            self.stats.errors += 1
+            log.warning("error on %s: %s", row["orig_path"], exc)
+            self._audit("error", lib, row["orig_path"], row["item_id"], row["size"],
+                        detail=f"{type(exc).__name__}: {exc}"[:300], t0=t0)  # fmt: skip
+
+    # ---- step 1: re-check the live item, decide, plan destination ------------------
+    def _step_prepare(self, cid: int, lib: Library) -> None:
+        row = self._row(cid)
+        raw = self.graph.get_item(lib.drive_id, row["item_id"])
+        if raw is None:
+            raise Skip("gone", "item no longer exists in SharePoint")
+        n = normalize(raw, lib.drive_id, self.cfg.stub.suffix)
+        if n["is_folder"] or n["is_stub"]:
+            raise Skip("not_a_file")
+        if n["checked_out"]:
+            raise Skip("checked_out")
+        rules = planner.RuleSet.load(self.db, lib.id)
+        if rules.pinned_by(row["orig_path"]) is not None:
+            raise Skip("pinned")
+        modified = parse_iso(n["modified"])
+        retention, rule_txt = planner.effective_retention(self.cfg, lib, rules, row["orig_path"])
+        manual = (row["rule"] or "").startswith("manual")
+        if not manual and modified and modified >= retention.cutoff(utcnow()):
+            raise Skip("modified_since_detection")
+        if not n["quickxor"]:
+            raise Skip("no_remote_hash", "SharePoint returned no quickXorHash; cannot verify")
+        label_state, label = self.graph.retention_label(lib.drive_id, row["item_id"])
+        if label_state == "labeled":
+            raise Skip("retention_label", f"label: {label}")
+        if label_state == "unknown" and self.cfg.safety.on_label_unreadable == "skip":
+            raise Skip("retention_label_unreadable", "cannot read Purview label; excluded by default")  # fmt: skip
+        rel = [*lib.archive_parts, *map_relative_path(
+            row["orig_path"].split("/"), self.cfg.destination.max_path_length
+        )]  # fmt: skip
+        self._ensure_space(int(n["size"]))
+        part = self.root / TMP_DIR / f"{cid}.part"
+        self._set(
+            cid, state="downloading", size=n["size"], quickxor=n["quickxor"], etag=n["etag"],
+            modified=n["modified"], created=n["created"], dest_rel_path="/".join(rel),
+            part_path=str(part), rule=row["rule"] if manual else rule_txt, error=None,
+        )  # fmt: skip
+
+    # ---- step 2: streaming, resumable download + hash verification ------------------
+    def _step_download(self, cid: int, lib: Library) -> None:
+        row = self._row(cid)
+        t0 = time.monotonic()
+        raw = self.graph.get_item(lib.drive_id, row["item_id"])
+        if raw is None:
+            raise Skip("gone", "item vanished during download")
+        if raw.get("eTag") != row["etag"]:
+            self._discard_part(cid)
+            self._set(cid, state="detected")  # changed since we looked: start over
+            return
+        size = int(row["size"])
+        part = Path(row["part_path"])
+        part.parent.mkdir(parents=True, exist_ok=True)
+        have = part.stat().st_size if part.exists() else 0
+        if have > size:
+            part.unlink()
+            have = 0
+        hasher = QuickXorHash()
+        if have:
+            with open(part, "rb") as fh:  # resume: re-hash what is already on disk
+                while block := fh.read(4 * 1024 * 1024):
+                    hasher.update(block)
+        with open(part, "ab") as out:
+            for n, block in enumerate(self.graph.read_range(lib.drive_id, row["item_id"], have, size)):  # fmt: skip
+                out.write(block)
+                hasher.update(block)
+                if n % 32 == 0:
+                    self._check_kill_switch()
+            out.flush()
+            os.fsync(out.fileno())
+        if part.stat().st_size != size:
+            raise OSError(f"short download: {part.stat().st_size} of {size} bytes")
+        digest = hasher.b64digest()
+        self._audit("copied", lib, row["orig_path"], row["item_id"], size, digest,
+                    row["modified"], row["rule"], t0=t0)  # fmt: skip
+        if digest != row["quickxor"]:
+            raise HashMismatch(f"expected {row['quickxor']} got {digest}")
+        self._set(cid, state="verified")
+        self._audit("verified", lib, row["orig_path"], row["item_id"], size, digest,
+                    row["modified"], row["rule"], detail="size + quickXorHash match", t0=t0)  # fmt: skip
+
+    # ---- step 3: atomic placement + sidecar metadata --------------------------------
+    def _step_store(self, cid: int, lib: Library) -> None:
+        row = self._row(cid)
+        rel = row["dest_rel_path"].split("/")
+        part = Path(row["part_path"]) if row["part_path"] else None
+        size = int(row["size"])
+        if part and part.exists():
+            final = self.root.joinpath(*rel)
+            if final.exists() and not self._is_ours(final, row):
+                rel[-1] = f"{final.stem} [{row['item_id'][:8]}]{final.suffix}"
+                final = self.root.joinpath(*rel)
+            final.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(part, final)  # atomic: same filesystem (TMP_DIR lives under root)
+        else:
+            # Resuming after a crash that happened right after the move: find our file.
+            base = self.root.joinpath(*rel)
+            alt_rel = [*rel[:-1], f"{base.stem} [{row['item_id'][:8]}]{base.suffix}"]
+            for cand_rel in (rel, alt_rel):
+                cand = self.root.joinpath(*cand_rel)
+                sc = cand.with_name(cand.name + SIDECAR_SUFFIX)
+                if cand.is_file() and cand.stat().st_size == size and (
+                    self._is_ours(cand, row) or not sc.exists()
+                ):
+                    rel, final = cand_rel, cand
+                    break
+            else:
+                raise FileNotFoundError("neither the temporary copy nor the final file exists")
+        mtime = (parse_iso(row["modified"]) or utcnow()).timestamp()
+        os.utime(final, (mtime, mtime))
+        sidecar = final.with_name(final.name + SIDECAR_SUFFIX)
+        self._write_sidecar(sidecar, row, lib, rel)
+        self._set(cid, state="stored", dest_rel_path="/".join(rel),
+                  sidecar_rel_path="/".join([*rel[:-1], sidecar.name]), part_path=None)  # fmt: skip
+
+    def _is_ours(self, final: Path, row: Any) -> bool:
+        sc = final.with_name(final.name + SIDECAR_SUFFIX)
+        try:
+            meta = json.loads(sc.read_text(encoding="utf-8"))
+            return meta["source"]["item_id"] == row["item_id"]
+        except (OSError, ValueError, KeyError):
+            return False
+
+    def _write_sidecar(self, sidecar: Path, row: Any, lib: Library, rel: list[str]) -> None:
+        item = self.graph.get_item(lib.drive_id, row["item_id"]) or {}
+        versions = [
+            {
+                "id": v.get("id"),
+                "modified": v.get("lastModifiedDateTime"),
+                "size": v.get("size"),
+                "modified_by": ((v.get("lastModifiedBy") or {}).get("user") or {}).get("displayName"),  # fmt: skip
+            }
+            for v in self.graph.versions(lib.drive_id, row["item_id"])
+        ]
+        perms = []
+        for p in self.graph.permissions(lib.drive_id, row["item_id"]):
+            link = p.get("link") or {}
+            granted = p.get("grantedToV2") or p.get("grantedTo") or {}
+            perms.append({
+                "roles": p.get("roles"),
+                "granted_to": (granted.get("user") or granted.get("group") or {}).get("displayName"),
+                "link_type": link.get("type"),
+                "link_scope": link.get("scope"),  # the sharing URL itself is deliberately NOT stored
+            })  # fmt: skip
+        _, label = self.graph.retention_label(lib.drive_id, row["item_id"])
+        meta = {
+            "sharecellar": {"sidecar_version": 1, "tool_version": __version__,
+                            "archived_at": iso(utcnow())},  # fmt: skip
+            "source": {
+                "site_url": lib.site_url, "library": lib.name, "drive_id": lib.drive_id,
+                "item_id": row["item_id"], "parent_id": row["parent_id"],
+                "path": row["orig_path"], "name": row["name"], "web_url": item.get("webUrl"),
+            },  # fmt: skip
+            "file": {
+                "size": row["size"], "quickxor": row["quickxor"], "etag": row["etag"],
+                "created": row["created"], "modified": row["modified"],
+                "created_by": ((item.get("createdBy") or {}).get("user") or {}).get("displayName"),
+                "modified_by": ((item.get("lastModifiedBy") or {}).get("user") or {}).get("displayName"),  # fmt: skip
+            },  # fmt: skip
+            "rule": row["rule"],
+            "retention_label": label,
+            "versions": versions,
+            "permissions_summary": perms,
+            "not_preserved": [
+                "full version history content (only the list above is recorded)",
+                "sharing link URLs and anonymous links",
+                "comments, co-authoring state, alerts",
+            ],
+            "archive_path": "/".join(rel),
+        }
+        tmp = sidecar.with_name(sidecar.name + ".tmp")
+        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, sidecar)
+
+    # ---- step 4: guarded deletion ---------------------------------------------------
+    def _step_delete(self, cid: int, lib: Library) -> None:
+        row = self._row(cid)
+        if self.stats.deletions >= self.cfg.defaults.max_deletions_per_run:
+            raise StopRun(f"max_deletions_per_run ({self.cfg.defaults.max_deletions_per_run}) reached")  # fmt: skip
+        t0 = time.monotonic()
+        raw = self.graph.get_item(lib.drive_id, row["item_id"])
+        if raw is None:  # someone else removed it: our verified copy is simply a backup now
+            self._set(cid, state="deleted")
+            return
+        n = normalize(raw, lib.drive_id, self.cfg.stub.suffix)
+        if n["etag"] != row["etag"] or n["quickxor"] != row["quickxor"]:
+            return self._abort_modified(cid, lib, row)
+        # Final guard, in the class that actually performs the delete.
+        if not self.cfg.deletions_allowed or getattr(self.graph, "read_only", True):
+            raise StopRun("deletions are not enabled")
+        try:
+            self.graph.delete_item(
+                lib.drive_id, row["item_id"], row["etag"],
+                permanent=self.cfg.safety.deletion_method == "permanent",
+            )  # fmt: skip
+        except GraphPreconditionFailed:
+            return self._abort_modified(cid, lib, row)
+        except GraphNotFound:
+            pass
+        self.stats.deletions += 1
+        self.db.execute("DELETE FROM items WHERE drive_id=? AND item_id=?", (lib.drive_id, row["item_id"]))  # fmt: skip
+        self._set(cid, state="deleted")
+        self._audit("deleted", lib, row["orig_path"], row["item_id"], row["size"], row["quickxor"],
+                    row["modified"], row["rule"], detail=f"method={self.cfg.safety.deletion_method}",
+                    t0=t0)  # fmt: skip
+
+    def _abort_modified(self, cid: int, lib: Library, row: Any) -> None:
+        for rel in (row["dest_rel_path"], row["sidecar_rel_path"]):
+            if rel:
+                (self.root / rel).unlink(missing_ok=True)
+        raise Skip("modified_during_archive", "file changed after the copy; SharePoint copy kept")
+
+    # ---- step 5: shortcut -----------------------------------------------------------
+    def _step_stub(self, cid: int, lib: Library) -> None:
+        row = self._row(cid)
+        t0 = time.monotonic()
+        name = stub_name(self.cfg, row["name"])
+        parent = row["parent_id"]
+        if not parent:
+            raise RuntimeError("unknown parent folder; cannot place the shortcut")
+        existing = self.graph.child_by_name(lib.drive_id, parent, name)
+        if existing:
+            stub_id = existing["id"]
+        else:
+            content = build_stub(
+                self.cfg, rel_parts=row["dest_rel_path"].split("/"), catalog_id=cid,
+                item_id=row["item_id"], quickxor=row["quickxor"],
+            )  # fmt: skip
+            stub_id = self.graph.upload(lib.drive_id, parent, name, content)["id"]
+        self._set(cid, state="archived", stub_item_id=stub_id, stub_name=name, archived_at=iso(utcnow()))  # fmt: skip
+        self._audit("stub_created", lib, row["orig_path"], row["item_id"], row["size"],
+                    row["quickxor"], row["modified"], row["rule"], detail=name, t0=t0)  # fmt: skip
+
+    # ================================================================= helpers
+    def _deletions_enabled(self) -> bool:
+        return (
+            self.cfg.deletions_allowed
+            and not getattr(self.graph, "read_only", True)
+            and self.db.get_meta("deletions_confirmed") == "1"
+        )
+
+    def _row(self, cid: int):
+        return self.db.one("SELECT * FROM catalog WHERE id=?", (cid,))
+
+    def _set(self, cid: int, **fields: Any) -> None:
+        fields["updated_at"] = iso(utcnow())
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE catalog SET {cols} WHERE id=?", [*fields.values(), cid])  # noqa: S608
+
+    def _bump(self, cid: int, error: str, reset_state: str | None = None) -> None:
+        r = self._row(cid)
+        attempts = int(r["attempts"]) + 1
+        fields: dict[str, Any] = {"attempts": attempts, "error": error[:500]}
+        if reset_state:
+            fields["state"] = reset_state
+        if attempts >= MAX_ATTEMPTS:
+            fields["state"] = "failed"
+        self._set(cid, **fields)
+
+    def _discard_part(self, cid: int) -> None:
+        p = self._row(cid)["part_path"]
+        if p:
+            Path(p).unlink(missing_ok=True)
+
+    def _ensure_space(self, size: int) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        free = shutil.disk_usage(self.root).free
+        if free < size + DISK_RESERVE:
+            raise StopRun(f"not enough free space on the archive volume ({free} B free)")
+
+    def _check_kill_switch(self) -> None:
+        if os.path.exists(self.cfg.safety.kill_switch_file):
+            raise StopRun(f"kill switch file present: {self.cfg.safety.kill_switch_file}")
+
+    def _check_error_rate(self) -> None:
+        s = self.stats
+        if s.processed >= self.cfg.safety.error_rate_min_samples and (
+            s.errors / s.processed > self.cfg.safety.error_rate_threshold
+        ):
+            raise StopRun(f"error rate too high ({s.errors}/{s.processed}); aborting run")
+
+    def _audit(self, action: str, lib: Library, path: str, item_id: str, size=None, qx=None,
+               modified=None, rule=None, detail=None, t0: float | None = None) -> None:  # fmt: skip
+        self.audit.write(
+            action, run_id=self.run_id, mode=self.mode, site=lib.site_url, library=lib.name,
+            path=path, item_id=item_id, size=size, quickxor=qx, modified=modified, rule=rule,
+            detail=detail,
+            duration_ms=int((time.monotonic() - t0) * 1000) if t0 is not None else None,
+        )  # fmt: skip

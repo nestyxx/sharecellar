@@ -1,0 +1,152 @@
+"""Restore an archived file to its original SharePoint location, with verification."""
+
+from __future__ import annotations
+
+import configparser
+import json
+import logging
+import time
+from pathlib import Path
+from typing import Any
+
+from ..auditlog import AuditLog
+from ..config import AppConfig
+from ..db import Database
+from ..graph.api import GraphAPI, GraphNotFound
+from ..quickxorhash import quickxor_file
+from ..util import iso, utcnow
+from .archiver import SIDECAR_SUFFIX
+
+log = logging.getLogger("sharecellar.restore")
+
+
+class RestoreError(Exception):
+    pass
+
+
+def find_catalog(db: Database, cfg: AppConfig, ref: str) -> Any:
+    """Locate a catalog row from an id, a stub file, an archived path or a library path."""
+    ref = ref.strip().strip('"')
+    if ref.isdigit():
+        return db.one("SELECT * FROM catalog WHERE id=?", (int(ref),))
+    p = Path(ref)
+    if p.is_file() and p.suffix.lower() in {".url", ".txt"}:
+        text = p.read_text(encoding="utf-8", errors="replace")
+        cp = configparser.ConfigParser()
+        try:
+            cp.read_string(text)
+            return db.one("SELECT * FROM catalog WHERE id=?", (int(cp["ShareCellar"]["CatalogId"]),))
+        except (configparser.Error, KeyError, ValueError):
+            pass
+    norm = ref.replace("\\", "/").strip("/")
+    row = db.one(
+        "SELECT * FROM catalog WHERE dest_rel_path=? OR sidecar_rel_path=? OR orig_path=? "
+        "OR (stub_name IS NOT NULL AND orig_path || substr(stub_name, length(name)+1) = ?) "
+        "ORDER BY id DESC",
+        (norm, norm, norm, norm),
+    )
+    if row:
+        return row
+    # "<library>/<path>" form
+    for lib in db.query("SELECT name FROM libraries"):
+        prefix = lib["name"].lower() + "/"
+        if norm.lower().startswith(prefix):
+            return db.one(
+                "SELECT * FROM catalog WHERE lower(orig_path)=? ORDER BY id DESC",
+                (norm[len(prefix) :].lower(),),
+            )
+    return None
+
+
+def restore(
+    cfg: AppConfig,
+    db: Database,
+    graph: GraphAPI,
+    audit: AuditLog,
+    catalog_id: int,
+    *,
+    rename_on_conflict: bool = False,
+    run_id: int | None = None,
+) -> dict[str, Any]:
+    t0 = time.monotonic()
+    row = db.one("SELECT * FROM catalog WHERE id=?", (catalog_id,))
+    if row is None:
+        raise RestoreError(f"catalog entry {catalog_id} not found")
+    if row["state"] not in {"archived", "deleted"}:
+        raise RestoreError(
+            f"entry {catalog_id} is in state {row['state']!r}: only archived files can be restored"
+        )
+    lib = db.one("SELECT * FROM libraries WHERE id=?", (row["library_id"],))
+    src = Path(cfg.destination.root) / row["dest_rel_path"]
+    if not src.is_file():
+        raise RestoreError(f"archived file missing on the NAS: {src}")
+    digest = quickxor_file(str(src))
+    if digest != row["quickxor"]:
+        raise RestoreError("archived copy is corrupted (hash differs from the catalog); not restoring")
+    if getattr(graph, "read_only", True):
+        raise RestoreError(
+            "read-only mode: restoring writes to SharePoint. Run with mode 'live' "
+            "(and safety.allow_deletions) to enable it."
+        )
+    meta: dict[str, Any] = {}
+    sc = Path(cfg.destination.root) / (row["sidecar_rel_path"] or "")
+    if row["sidecar_rel_path"] and sc.is_file():
+        meta = json.loads(sc.read_text(encoding="utf-8"))
+
+    drive = row["drive_id"]
+    parent = (graph.get_item(drive, "root") or {})["id"]
+    for folder in row["orig_path"].split("/")[:-1]:
+        nxt = graph.child_by_name(drive, parent, folder)
+        parent = (nxt or graph.create_folder(drive, parent, folder))["id"]
+
+    name = row["name"]
+    existing = graph.child_by_name(drive, parent, name)
+    item: dict[str, Any]
+    if existing and ((existing.get("file") or {}).get("hashes") or {}).get("quickXorHash") == digest:
+        item = existing  # a previous (interrupted) restore already put it back
+    else:
+        if existing:
+            if not rename_on_conflict:
+                raise RestoreError(
+                    f"{name!r} already exists at the original location with different content; "
+                    "use rename_on_conflict to restore as a copy"
+                )
+            stem, dot, ext = name.rpartition(".")
+            name = f"{stem} (restored){dot}{ext}" if dot else f"{name} (restored)"
+        item = graph.upload(drive, parent, name, src)
+    got = ((item.get("file") or {}).get("hashes") or {}).get("quickXorHash")
+    if got is None:
+        got = (((graph.get_item(drive, item["id"]) or {}).get("file") or {}).get("hashes") or {}).get(
+            "quickXorHash"
+        )
+    if got != digest:
+        raise RestoreError("uploaded file does not match the archive (hash differs); stub kept")
+    f = meta.get("file", {})
+    if f.get("modified"):
+        graph.set_file_times(drive, item["id"], f.get("created"), f.get("modified"))
+    if row["stub_item_id"]:
+        try:
+            graph.delete_item(drive, row["stub_item_id"], None, permanent=False)
+        except GraphNotFound:
+            pass
+    db.execute(
+        "UPDATE catalog SET state='restored', restored_at=?, updated_at=? WHERE id=?",
+        (iso(utcnow()), iso(utcnow()), catalog_id),
+    )
+    audit.write(
+        "restored", run_id=run_id, mode="live", site=lib["site_url"], library=lib["name"],
+        path=row["orig_path"], item_id=item["id"], size=row["size"], quickxor=digest,
+        modified=row["modified"], rule="restore", duration_ms=int((time.monotonic() - t0) * 1000),
+        detail=f"new item id {item['id']}; NAS copy kept",
+    )  # fmt: skip
+    return {"item_id": item["id"], "name": name, "path": row["orig_path"], "hash": digest}
+
+
+def sidecar_for(cfg: AppConfig, row: Any) -> dict[str, Any] | None:
+    if not row["sidecar_rel_path"]:
+        return None
+    p = Path(cfg.destination.root) / row["sidecar_rel_path"]
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+
+__all__ = ["RestoreError", "find_catalog", "restore", "sidecar_for", "SIDECAR_SUFFIX"]

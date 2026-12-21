@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sharecellar"
+version = "0.1.0"
+description = "Archive old SharePoint files to a NAS (cold storage), verify the copy, free the quota, leave a shortcut behind."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+authors = [{ name = "ShareCellar contributors" }]
+keywords = ["sharepoint", "microsoft-graph", "archive", "nas", "synology", "docker"]
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Archiving",
+]
+dependencies = [
+  "httpx>=0.27",
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
+  "msal>=1.28",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "croniter>=2.0",
+  "cryptography>=42",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+sharecellar = "sharecellar.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sharecellar"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "SIM108"]

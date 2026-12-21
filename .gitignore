@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Local runtime state — never commit
+/config/
+/data/
+/archive/
+*.db
+*.db-wal
+*.db-shm
+audit.jsonl
+audit.log
+
+# Secrets — never commit
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+.env
+.env.*
+config.yaml
+config.yml
+!config.example.yaml
+secrets/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
