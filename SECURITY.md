@@ -1,5 +1,7 @@
 # Security policy
 
+*Version française : [SECURITY.fr.md](SECURITY.fr.md)*
+
 ## Reporting a vulnerability
 
 Please **do not open a public issue**. Use GitHub's private vulnerability reporting (Security tab → *Report a vulnerability*) on this repository. Include the version, a description, and steps to reproduce. You will get an acknowledgement within a few days.

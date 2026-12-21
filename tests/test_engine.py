@@ -27,6 +27,10 @@ def _archive_file(env: Env, path: str) -> Path:
     return Path(env.cfg.destination.root) / _catalog(env, path)["dest_rel_path"]
 
 
+def _sidecar(env: Env, path: str) -> Path:
+    return Path(env.cfg.destination.root) / _catalog(env, path)["sidecar_rel_path"]
+
+
 # ------------------------------------------------------------------ dry-run
 def test_dry_run_detects_but_touches_nothing(env: Env):
     a = env.archiver()  # default mode: dry-run
@@ -62,7 +66,7 @@ def test_copy_mode_copies_and_verifies_but_never_writes_to_sharepoint(env: Env):
         assert row["state"] == "stored"
         f = _archive_file(env, p)
         assert quickxor_file(str(f)) == row["quickxor"]
-        assert (f.parent / (f.name + ".scmeta.json")).is_file()
+        assert (Path(env.cfg.destination.root) / row["sidecar_rel_path"]).is_file()
     assert env.graph.exists(env.drive, OLD)
     acts = env.actions()
     assert "copied" in acts and "verified" in acts and "deleted" not in acts
@@ -79,7 +83,7 @@ def test_live_archive_end_to_end_and_restore_identical(env: Env):
     assert not env.graph.exists(env.drive, OLD)  # removed from SharePoint
     assert env.graph.exists(env.drive, "Clients/contrat 2019.docx (archivé).url")
     stub = env.graph.node(env.drive, "Clients/contrat 2019.docx (archivé).url").content.decode()
-    assert "URL=file://NAS/Archives/Compta/Documents/Clients/contrat%202019.docx" in stub
+    assert "URL=file://NAS/Archives/Clients/contrat%202019.docx" in stub
     assert env.graph.used_bytes(env.drive) < before_used  # quota really went down
     assert env.graph.exists(env.drive, "Clients/devis récent.xlsx")  # recent file untouched
     assert env.graph.exists(env.drive, "notes.one")  # excluded by glob
@@ -88,7 +92,7 @@ def test_live_archive_end_to_end_and_restore_identical(env: Env):
     ok, _, _ = env.audit.verify()
     assert ok
 
-    side = json.loads((_archive_file(env, OLD).parent / (_archive_file(env, OLD).name + ".scmeta.json")).read_text(encoding="utf-8"))  # fmt: skip
+    side = json.loads(_sidecar(env, OLD).read_text(encoding="utf-8"))  # fmt: skip
     assert side["source"]["path"] == OLD and side["file"]["size"] == len(original)
     assert "sharing link URLs" in " ".join(side["not_preserved"])
 
@@ -299,7 +303,7 @@ def test_crash_after_move_before_sidecar_is_recovered(env: Env, monkeypatch):
     monkeypatch.undo()
     env.archiver("live").run()
     assert _catalog(env, OLD)["state"] == "archived"
-    assert (_archive_file(env, OLD).parent / (_archive_file(env, OLD).name + ".scmeta.json")).is_file()  # fmt: skip
+    assert _sidecar(env, OLD).is_file()  # fmt: skip
 
 
 def test_delta_is_incremental_and_survives_expired_token(env: Env):

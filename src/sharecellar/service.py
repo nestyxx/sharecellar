@@ -13,7 +13,16 @@ from typing import Any
 from croniter import croniter
 
 from .auditlog import AuditLog
-from .config import AppConfig
+from .config import (
+    MANAGED_KEYS,
+    AppConfig,
+    ConfigError,
+    build_config,
+    load_raw,
+    merge_settings,
+    read_settings,
+    write_settings,
+)
 from .db import Database
 from .engine import nasedits, planner
 from .engine.archiver import Archiver
@@ -47,11 +56,13 @@ class Service:
         db: Database | None = None,
         audit: AuditLog | None = None,
         graph_factory: Callable[[AppConfig], GraphAPI] = real_graph,
+        config_path: str | Path | None = None,
     ):
         self.cfg = cfg
+        self.config_path = Path(config_path) if config_path else None
         data = Path(cfg.data_dir)
         self.db = db or Database(data / "state.db")
-        self.audit = audit or AuditLog(cfg.journal_path)
+        self.audit = audit or AuditLog(cfg.journal_path, cfg.web.language, len(cfg.sites) > 1)
         self._graph_factory = graph_factory
         self._graph: GraphAPI | None = None
         self.run_lock = threading.Lock()
@@ -59,6 +70,54 @@ class Service:
         self._threads: list[threading.Thread] = []
         self.last_nas_scan: dict[str, int] | None = None
         self.last_error: str | None = None
+
+    # --------------------------------------------------------- web-managed settings
+    def settings_source(self) -> str:
+        return "web" if read_settings(self.cfg.data_dir) else "file"
+
+    def update_settings(self, changes: dict[str, Any], who: str) -> AppConfig:
+        """Validate and save settings changed from the web UI, then apply them without a restart.
+
+        ``changes`` holds managed keys only (see ``MANAGED_KEYS``). The first save seeds the overlay
+        from the running configuration, so nothing is lost; later saves update it.
+        """
+        if self.config_path is None:
+            raise ConfigError("this instance was started without a config file path")
+        overlay = read_settings(self.cfg.data_dir)
+        if not overlay:
+            overlay = {
+                "sites": [
+                    site.model_dump(exclude_none=True, mode="json") for site in self.cfg.sites
+                ],
+                "defaults": {
+                    "retention": self.cfg.defaults.retention,
+                    "schedule": self.cfg.defaults.schedule,
+                },
+                "nas_edits": self.cfg.nas_edits.model_dump(),
+                "destination": {"unc_prefix": self.cfg.destination.unc_prefix},
+            }
+        for key, value in changes.items():
+            if key not in MANAGED_KEYS:
+                raise ConfigError(f"{key!r} cannot be changed from the web UI")
+            if isinstance(value, dict) and isinstance(overlay.get(key), dict):
+                overlay[key] = {**overlay[key], **value}
+            else:
+                overlay[key] = value
+        new = build_config(merge_settings(load_raw(self.config_path), overlay), "settings")
+        if not croniter.is_valid(new.defaults.schedule):
+            raise ConfigError(f"invalid cron expression: {new.defaults.schedule!r}")
+        write_settings(self.cfg.data_dir, {k: overlay[k] for k in MANAGED_KEYS if k in overlay})
+        self.apply_config(new)
+        self.audit.event(
+            "config_changed", ", ".join(sorted(changes)), actor=who, mode=self.cfg.effective_mode
+        )
+        return new
+
+    def apply_config(self, new: AppConfig) -> None:
+        """Swap the running configuration in place (the web layer and the scheduler share the object)."""
+        for name in AppConfig.model_fields:
+            setattr(self.cfg, name, getattr(new, name))
+        self.audit.multi_site = len(self.cfg.sites) > 1
 
     # ------------------------------------------------------------------ graph
     @property
@@ -92,7 +151,7 @@ class Service:
             return libs
 
     def plan(self, libs: list[Library] | None = None) -> tuple[planner.PlanResult, str]:
-        libs = libs or [self._lib_from_db(r) for r in self.db.query("SELECT * FROM libraries")]
+        libs = libs or [lib for lib in self.configured_libraries() if lib.site_cfg.enabled]
         result = planner.build_plan(self.cfg, self.db, libs)
         pid = planner.plan_digest(result)
         self.db.execute(
@@ -106,7 +165,8 @@ class Service:
         if not found:
             raise RuntimeError(f"library {r['name']} is no longer in the configuration")
         site, lib = found
-        return Library(r["id"], r["site_url"], r["site_name"] or "", r["name"], r["drive_id"], site, lib)  # fmt: skip
+        return Library(r["id"], r["site_url"], r["site_name"] or "", r["name"], r["drive_id"], site, lib,
+                       tuple(self.cfg.archive_parts(site, lib)))  # fmt: skip
 
     def configured_libraries(self) -> list[Library]:
         """Libraries known to the local DB that are still configured (no network access)."""
@@ -218,16 +278,19 @@ class Service:
         self._stop.set()
 
     def _scheduler_loop(self) -> None:
-        it = croniter(self.cfg.defaults.schedule, utcnow())
-        nxt = it.get_next(datetime)
+        expr = self.cfg.defaults.schedule
+        nxt = croniter(expr, utcnow()).get_next(datetime)
         while not self._stop.wait(5):
+            if self.cfg.defaults.schedule != expr:  # changed from the web UI
+                expr = self.cfg.defaults.schedule
+                nxt = croniter(expr, utcnow()).get_next(datetime)
             if utcnow() >= nxt:
                 try:
                     self.run_now("schedule")
                 except Exception as exc:  # noqa: BLE001
                     self.last_error = f"{type(exc).__name__}: {exc}"
                     log.exception("scheduled run crashed")
-                nxt = croniter(self.cfg.defaults.schedule, utcnow()).get_next(datetime)
+                nxt = croniter(expr, utcnow()).get_next(datetime)
 
     def check_nas_edits(self) -> dict[str, int]:
         """Look for archived files edited on the NAS; in ``auto`` mode push the settled ones back."""

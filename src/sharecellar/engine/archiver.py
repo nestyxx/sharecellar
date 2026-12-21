@@ -25,7 +25,7 @@ from typing import Any
 
 from .. import __version__
 from ..auditlog import AuditLog
-from ..config import AppConfig
+from ..config import RESERVED_TOP, AppConfig
 from ..db import Database
 from ..graph.api import GraphAPI, GraphNotFound, GraphPreconditionFailed
 from ..quickxorhash import QuickXorHash
@@ -39,7 +39,8 @@ log = logging.getLogger("sharecellar.archiver")
 MAX_ATTEMPTS = 5
 SKIP_RECHECK_DAYS = 7
 SIDECAR_SUFFIX = ".scmeta.json"
-TMP_DIR = ".sharecellar-tmp"
+INTERNAL_DIR = ".sharecellar"  # hidden folder at the archive root: temporary copies, metadata
+TMP_DIR = f"{INTERNAL_DIR}/tmp"
 DISK_RESERVE = 1024**3
 
 
@@ -302,6 +303,8 @@ class Archiver:
         rel = [*lib.archive_parts, *map_relative_path(
             row["orig_path"].split("/"), self.cfg.destination.max_path_length
         )]  # fmt: skip
+        if not lib.archive_parts and rel[0].lower() in RESERVED_TOP:
+            rel[0] += " (SharePoint)"  # a SharePoint folder called "logs" must not mix with ours
         self._ensure_space(int(n["size"]))
         part = self.root / TMP_DIR / f"{cid}.part"
         self._set(
@@ -371,11 +374,13 @@ class Archiver:
             alt_rel = [*rel[:-1], f"{base.stem} [{row['item_id'][:8]}]{base.suffix}"]
             for cand_rel in (rel, alt_rel):
                 cand = self.root.joinpath(*cand_rel)
-                sc = cand.with_name(cand.name + SIDECAR_SUFFIX)
                 if (
                     cand.is_file()
                     and cand.stat().st_size == size
-                    and (self._is_ours(cand, row) or not sc.exists())
+                    and (
+                        self._is_ours(cand, row)
+                        or not any(p.exists() for p in self._sidecars(cand_rel))
+                    )
                 ):
                     rel, final = cand_rel, cand
                     break
@@ -383,18 +388,32 @@ class Archiver:
                 raise FileNotFoundError("neither the temporary copy nor the final file exists")
         mtime = (parse_iso(row["modified"]) or utcnow()).timestamp()
         os.utime(final, (mtime, mtime))
-        sidecar = final.with_name(final.name + SIDECAR_SUFFIX)
+        sidecar = self._sidecar_path(rel)
+        sidecar.parent.mkdir(parents=True, exist_ok=True)
         self._write_sidecar(sidecar, row, lib, rel)
         self._set(cid, state="stored", dest_rel_path="/".join(rel),
-                  sidecar_rel_path="/".join([*rel[:-1], sidecar.name]), part_path=None)  # fmt: skip
+                  sidecar_rel_path=sidecar.relative_to(self.root).as_posix(), part_path=None)  # fmt: skip
+
+    def _sidecar_path(self, rel: list[str]) -> Path:
+        """Where the description of the file at ``rel`` goes (see ``destination.sidecars``)."""
+        if self.cfg.destination.sidecars == "beside":
+            return self.root.joinpath(*rel[:-1], rel[-1] + SIDECAR_SUFFIX)
+        return self.root.joinpath(INTERNAL_DIR, "metadata", *rel[:-1], rel[-1] + ".json")
+
+    def _sidecars(self, rel: list[str]) -> list[Path]:
+        """Every place a description could be (the setting may have changed since)."""
+        return [self.root.joinpath(*rel[:-1], rel[-1] + SIDECAR_SUFFIX),
+                self.root.joinpath(INTERNAL_DIR, "metadata", *rel[:-1], rel[-1] + ".json")]  # fmt: skip
 
     def _is_ours(self, final: Path, row: Any) -> bool:
-        sc = final.with_name(final.name + SIDECAR_SUFFIX)
-        try:
-            meta = json.loads(sc.read_text(encoding="utf-8"))
-            return meta["source"]["item_id"] == row["item_id"]
-        except (OSError, ValueError, KeyError):
-            return False
+        rel = list(final.relative_to(self.root).parts)
+        for sc in self._sidecars(rel):
+            try:
+                meta = json.loads(sc.read_text(encoding="utf-8"))
+                return bool(meta["source"]["item_id"] == row["item_id"])
+            except (OSError, ValueError, KeyError):
+                continue
+        return False
 
     def _write_sidecar(self, sidecar: Path, row: Any, lib: Library, rel: list[str]) -> None:
         item = self.graph.get_item(lib.drive_id, row["item_id"]) or {}

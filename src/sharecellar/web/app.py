@@ -26,6 +26,7 @@ from .security import (
     network_allowed,
     verify_password,
 )
+from .settings_api import register as register_settings
 
 log = logging.getLogger("sharecellar.web")
 STATIC = Path(__file__).parent / "static"
@@ -180,7 +181,15 @@ def create_app(svc: Service) -> FastAPI:
             "SELECT state, count(*) n, coalesce(sum(size),0) b FROM catalog GROUP BY state")}  # fmt: skip
         libs = []
         for r in svc.db.query("SELECT * FROM libraries ORDER BY id"):
+            found = cfg.find_library(r["site_url"], r["name"])
+            site_cfg, lib_cfg = found if found else (None, None)
+            arch = svc.db.one("SELECT count(*) n, coalesce(sum(size),0) b FROM catalog WHERE library_id=? AND state='archived'", (r["id"],))  # fmt: skip
             libs.append({"id": r["id"], "site": r["site_url"], "name": r["name"],
+                         "site_label": (site_cfg.label if site_cfg and site_cfg.label else r["site_url"].rstrip("/").rsplit("/", 1)[-1]),
+                         "enabled": bool(site_cfg and site_cfg.enabled), "configured": found is not None,
+                         "path": "/" + "/".join(cfg.archive_parts(site_cfg, lib_cfg)) if found else None,
+                         "retention": (lib_cfg.retention or site_cfg.retention or cfg.defaults.retention) if found else None,
+                         "archived_files": arch["n"], "archived_bytes": arch["b"],
                          "last_sync": r["last_sync"], "quota_used": r["quota_used"],
                          "quota_total": r["quota_total"],
                          "files": svc.db.one("SELECT count(*) c FROM items WHERE library_id=? AND is_folder=0 AND is_root=0", (r["id"],))["c"]})  # fmt: skip
@@ -195,7 +204,7 @@ def create_app(svc: Service) -> FastAPI:
             "running": svc.run_lock.locked(),
             "schedule": cfg.defaults.schedule, "next_run": iso(nxt) if nxt else None,
             "retention_default": cfg.defaults.retention,
-            "libraries": libs,
+            "libraries": libs, "unc_prefix": cfg.destination.unc_prefix, "sites_configured": len(cfg.sites),
             "states": {k: {"files": v["n"], "bytes": v["b"]} for k, v in states.items()},
             "freed_bytes": archived["b"] if archived else 0,
             "monthly_saving_usd": round(gb * 0.20, 2),
@@ -507,6 +516,8 @@ def create_app(svc: Service) -> FastAPI:
         svc.audit.event("password_changed", actor=user["u"])
         return {"ok": True}
 
+    register_settings(app, svc, session)
+
     # -------------------------------------------------------------- static SPA
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -519,8 +530,10 @@ def create_app(svc: Service) -> FastAPI:
         if root not in p.parents or not p.is_file() or p.suffix not in STATIC_TYPES:
             raise HTTPException(404)
         resp = FileResponse(p)
-        if p.suffix == ".woff2":
-            resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+        # fonts never change; app.js/style.css change with every release: revalidate them each time
+        resp.headers["Cache-Control"] = (
+            "public, max-age=2592000, immutable" if p.suffix == ".woff2" else "no-cache"
+        )
         return resp
 
     @app.get("/healthz", include_in_schema=False)

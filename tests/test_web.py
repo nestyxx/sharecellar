@@ -176,7 +176,7 @@ def test_journal_records_events(tmp_path):
     rows = log.tail(10)
     assert [r["action"] for r in rows] == ["event:login_failed", "event:rule_set"]
     assert rows[1]["detail"] == "[alice] pinned /Compta"
-    assert "event:rule_set" in (tmp_path / "journal" / "audit.log").read_text(encoding="utf-8")
+    assert "Règle enregistrée" in (tmp_path / "journal" / "journal.log").read_text(encoding="utf-8")
     assert log.verify()[0]
 
 
@@ -194,7 +194,7 @@ def test_journal_download_requires_login_and_returns_the_log(web):
     _login(client, svc, token)
     svc.audit.event("run_started", "test", run_id=1)
     r = client.get("/api/journal/download?format=log")
-    assert r.status_code == 200 and "run_started" in r.text
+    assert r.status_code == 200 and "#1" in r.text and "2026" in r.text
     assert client.get("/api/journal/download?format=jsonl").text.strip().startswith("{")
     assert client.get("/api/journal/download?format=exe").status_code == 422
 

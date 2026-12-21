@@ -1,10 +1,12 @@
 # FAQ
 
+*Version française : [fr/faq.md](fr/faq.md)*
+
 **Does it delete anything on first start?** No. The default mode is `dry-run`. Deleting needs `mode: live`, `safety.allow_deletions: true`, a reviewed plan, and an explicit confirmation.
 
 **What date decides if a file is "old"?** `lastModifiedDateTime` only, never the access date. Editing a file restarts its clock.
 
-**Where do the files go?** `<archive>/<site>/<library>/<original path>` plus a `<name>.scmeta.json` sidecar (ids, URL, authors, dates, hash, version list, permission summary, label). Names are sanitised for SMB/ext4/Btrfs and normalised to Unicode NFC; collisions get a ` [id]` suffix.
+**Where do the files go?** At the root of the NAS folder you chose, with the same folder structure as SharePoint (one extra folder level only when you archive several sites or libraries; see [layout-and-logs.md](layout-and-logs.md)). Metadata (ids, URL, authors, dates, hash, version list, permission summary, label) goes to a hidden `.sharecellar/` folder. Names are sanitised for SMB/ext4/Btrfs and normalised to Unicode NFC; collisions get a ` [id]` suffix.
 
 **What do users see in SharePoint?** A small `<name> (archivé).url` next to where the file was (same name + a configurable suffix, so name search still finds it). Double-click on a Windows PC on the LAN/VPN opens the file from the NAS.
 
@@ -24,4 +26,8 @@
 
 **Does it work with OneDrive or Teams files?** Teams files live in a SharePoint site library: yes, if you list that site/library. Personal OneDrive is out of scope.
 
-**Is the journal ever purged?** Never by the tool.
+**Is the journal ever purged?** Never by the tool. It is plain text in `<archive>/logs/`.
+
+**Can I archive several SharePoint sites?** Yes, from the *Settings* page or `config.yaml`: each site gets its own retention and NAS folder.
+
+**Can I change settings without touching files on the NAS?** Yes: sites, retention, schedule, NAS-edit mode and shortcut path are editable in the web interface and apply at once.

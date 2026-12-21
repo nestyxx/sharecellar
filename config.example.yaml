@@ -11,12 +11,17 @@ auth:
   # type: secret
   # client_secret_file: /config/client_secret.txt   # or: client_secret_env: SHARECELLAR_CLIENT_SECRET
 
-# The permanent journal (audit.log = readable, audit.jsonl = tamper-evident) is written to
-# <destination.root>/_ShareCellar/journal/ so it is kept and backed up with the archive.
+# Readable logs (journal.log, runs.log, runs/) and the tamper-evident journal.jsonl are written to
+# <destination.root>/logs/ so they are kept and backed up with the archive.
 # Override with:  journal_dir: /somewhere/else
+#
+# Sites, default retention, schedule, NAS-edit behaviour and the shortcut path can also be managed from the
+# web interface (Settings); those changes are stored in /data/settings.yaml and override this file for those
+# keys only. Mode and safety settings stay here.
 
 destination:
-  root: /archive                     # mounted NAS folder (the "cellar")
+  root: /archive                     # mounted NAS folder (the "cellar"): your files are written at its root
+  sidecars: hidden                   # hidden = metadata in .sharecellar/ | beside = <name>.scmeta.json next to each file
   unc_prefix: '\\NAS\archives'      # what shortcuts point to, as seen by users (no drive letters)
   max_path_length: 240               # keeps UNC paths usable in Windows Explorer
 
@@ -55,8 +60,15 @@ web:
 
 sites:
   - url: https://CONTOSO.sharepoint.com/sites/Compta
+    label: Comptabilité              # optional display name
     retention: 3y                    # optional per-site default
+    # enabled: false                 # pause this site (not synced, not archived)
+    # folder: ""                     # NAS folder: "" = archive root, "Compta" = sub-folder, omitted = automatic
     libraries:                       # explicit list: nothing is touched unless listed
       - name: Documents
         retention: 5y                # optional per-library override
         exclude: ["**/Modèles/**", "*.one"]
+        # folder: Docs               # optional sub-folder (default: none if the site has one library)
+  # A second site: with several sites, each one gets its own folder (named after the site) unless you set `folder`.
+  # - url: https://CONTOSO.sharepoint.com/sites/Direction
+  #   libraries: [{name: Documents}]

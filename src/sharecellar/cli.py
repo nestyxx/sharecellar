@@ -26,7 +26,7 @@ DEFAULT_CONFIG = os.environ.get("SHARECELLAR_CONFIG", "/config/config.yaml")
 
 def _service(args: argparse.Namespace) -> Service:
     cfg = load_config(args.config)
-    return Service(cfg)
+    return Service(cfg, config_path=args.config)
 
 
 def _operator() -> str:
@@ -151,7 +151,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 def cmd_plan(args: argparse.Namespace) -> int:
     svc = _service(args)
     svc.sync_only(progress=_p)
-    result, pid = svc.plan(svc.configured_libraries())
+    result, pid = svc.plan()
     _p(result.summary())
     shown = result.candidates if args.all else result.candidates[:50]
     for c in shown:

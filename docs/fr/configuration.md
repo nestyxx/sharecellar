@@ -1,0 +1,61 @@
+# Référence de configuration
+
+*English version: [../configuration.md](../configuration.md)*
+
+Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). Validé au démarrage avec des messages explicites, par exemple
+`defaults.retention: invalid duration 'three years' (expected e.g. 90d, 18m, 3y)`. Voir [`config.example.yaml`](../../config.example.yaml).
+
+| Clé | Défaut | Rôle |
+|---|---|---|
+| `tenant_id`, `client_id` | — | Identifiants du tenant et de l'application Entra |
+| `auth.type` | `certificate` | `certificate` (`cert_path` + `key_path`, PEM) ou `secret` (`client_secret_file` ou `client_secret_env` ; jamais en clair) |
+| `data_dir` | `/data` | État SQLite, rapports, clé de session, `settings.yaml` |
+| `journal_dir` | `<destination.root>/logs` | Journaux lisibles (`journal.log`, `runs.log`, `runs/`) et `journal.jsonl` chaîné. Conservés avec l'archive, jamais tournés. Voir [layout-and-logs.md](layout-and-logs.md) |
+| `destination.root` | `/archive` | Dossier du NAS monté (la cave). Les fichiers sont écrits à sa racine ; `logs/` et `.sharecellar/` sont réservés |
+| `destination.sidecars` | `hidden` | `hidden` : métadonnées dans `.sharecellar/metadata/…json` · `beside` : `<nom>.scmeta.json` à côté de chaque fichier |
+| `destination.unc_prefix` | `""` | Chemin inscrit dans les raccourcis, ex. `\\NAS\Archives`. Pas de lettre de lecteur. |
+| `destination.max_path_length` | 240 | Plus long chemin relatif à l'archive ; les composants trop longs sont raccourcis avec un hash stable. 240 garde les chemins UNC utilisables dans l'Explorateur. |
+| `defaults.retention` | `3y` | `Nd`, `Nm`, `Ny` — mesuré sur `lastModifiedDateTime` (jamais la date d'accès) |
+| `defaults.mode` | `dry-run` | `dry-run` · `copy` · `live` |
+| `defaults.max_deletions_per_run` | 200 | Plafond dur de suppressions par passage |
+| `defaults.schedule` | `0 2 * * *` | Cron (fuseau du conteneur) |
+| `defaults.min_size_bytes` / `max_file_size_gb` | 0 / 250 | Filtres de taille |
+| `nas_edits.mode` | `manual` | Que faire quand un fichier archivé est modifié sur le NAS : `manual` (le signaler, remonter à la demande) ou `auto` (remonter une fois laissé tranquille). Voir [nas-edits.md](nas-edits.md) |
+| `nas_edits.settle_minutes` / `scan_minutes` | 30 / 15 | `auto` : temps de calme avant la remontée / fréquence d'analyse du NAS |
+| `safety.allow_deletions` | `false` | Seconde clé de `live` |
+| `safety.deletion_method` | `recycle_bin` | `recycle_bin` (DELETE simple, récupérable) ou `permanent` (libère le quota aussitôt) |
+| `safety.on_label_unreadable` | `skip` | Quand une étiquette Purview est illisible : ignorer le fichier (sûr) ou passer outre |
+| `safety.kill_switch_file` | `/data/STOP` | Si ce fichier existe, les passages s'arrêtent à l'étape suivante |
+| `safety.error_rate_threshold` / `_min_samples` | 0.2 / 10 | Interrompt un passage quand erreurs/traités dépasse le seuil |
+| `limits.*` | 16 Mo, 6, 120 s | Taille d'un morceau de téléchargement, nouvelles tentatives sur 429/5xx, délai d'une requête |
+| `stub.type` / `stub.suffix` | `url` / ` (archivé).url` | Format du raccourci et suffixe du nom (`txt` écrit un pointeur en texte brut) |
+| `web.*` | port 8080, `fr` | Interface. `allowed_networks` : plages privées uniquement par défaut. |
+| `sites[].url` | — | `https://<tenant>.sharepoint.com/sites/<nom>` |
+| `sites[].label` | nom du site | Nom affiché (sert aussi au dossier NAS automatique quand il y a plusieurs sites) |
+| `sites[].enabled` | `true` | `false` met le site en pause : ni synchronisé ni archivé |
+| `sites[].folder` | automatique | Dossier NAS du site : `""` = racine, `Nom` = sous-dossier, absent = automatique (racine avec un seul site, nom du site sinon) |
+| `sites[].retention` | — | Défaut du site |
+| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `folder` (sous-dossier ; par défaut aucun si le site n'a qu'une bibliothèque, sinon le nom de la bibliothèque) |
+
+Priorité de la rétention : **règle de dossier (interface) > bibliothèque > site > défaut**.
+
+Globs : `*` dans un dossier, `**` à travers les dossiers, un motif sans `/` correspond au nom de fichier n'importe où, sans tenir compte de la casse. Les chemins sont relatifs à la racine de la bibliothèque.
+
+## Variables d'environnement
+
+| Variable | Effet |
+|---|---|
+| `SHARECELLAR_CONFIG` | Chemin de la configuration |
+| `SHARECELLAR_FORCE_DRY_RUN=1` | Force `dry-run` quoi que dise la configuration (à utiliser pendant les tests) |
+| `SHARECELLAR_NEW_PASSWORD` | `sharecellar user add` non interactif |
+| `SHARECELLAR_DEBUG=1` | Expose le schéma OpenAPI sur `/api/openapi.json` |
+
+## Réglages modifiés dans l'interface web
+
+La page *Paramètres* écrit `sites`, `defaults.retention`, `defaults.schedule`, `nas_edits` et `destination.unc_prefix` dans `/data/settings.yaml`, qui
+l'emporte sur `config.yaml` pour ces seules clés. Le mode, la sécurité, l'authentification et les chemins restent dans `config.yaml`. Voir
+[layout-and-logs.md](layout-and-logs.md#la-page-paramètres-et-le-multi-sites).
+
+## Règles créées dans l'interface
+
+Stockées en base (épinglages « ne jamais archiver » et rétentions par dossier), héritées par les sous-éléments, exportables en YAML avec le bouton *Règles → Exporter*.

@@ -1,5 +1,7 @@
 # Deploying on a Synology NAS (Container Manager)
 
+*Version française : [fr/synology.md](fr/synology.md)*
+
 Target platform: DSM 7.2, Container Manager, x86_64 (e.g. DS925+); arm64 models use the multi-arch image. (First on-NAS validation is part of the test protocol in [testing.md](testing.md).)
 
 ## 1. Folders
@@ -8,19 +10,21 @@ Create (File Station):
 
 ```
 /volume1/docker/sharecellar/config     config.yaml, cert.pem, key.pem   (read-only for the container)
-/volume1/docker/sharecellar/data       state.db, session key, reports/
+/volume1/docker/sharecellar/data       state.db, session key, reports/, settings.yaml (written by the web UI)
 /volume1/archives                      the cellar — shared folder exposed over SMB as \\NAS\archives;
-                                       the permanent journal lives inside it: _ShareCellar/journal/
+                                       your files at its root, plus logs/ (readable logs) and .sharecellar/ (hidden)
 ```
 
 Give the **service user** that will run the container read/write on `data` and `Archives`, and read on `config`. Find its ids over SSH: `id <user>` → use them as `user: "uid:gid"` in the compose file.
 
-**Back up `data/` and the archive (the journal is inside the archive)** (Hyper Backup, snapshots). The archive becomes the only copy of the files once deleted from SharePoint.
+**Back up `data/` and the archive (the logs and metadata are inside the archive)** (Hyper Backup, snapshots). The archive becomes the only copy of the files once deleted from SharePoint.
 
 ## 2. Configuration
 
 Copy `config.example.yaml` to `config/config.yaml`; set tenant/client ids, certificate paths, `destination.unc_prefix` (the SMB path users see, e.g. `\\NAS\Archives\SharePoint`), the site and its libraries. Keep `mode: dry-run`.
 `chmod 600 config/key.pem`.
+
+Once the container runs, **sites, retention, schedule and shortcut path can be managed from the web interface** (*Settings*); see [layout-and-logs.md](layout-and-logs.md). Mode and safety stay in `config.yaml`.
 
 ## 3. Compose project
 
@@ -38,7 +42,7 @@ docker exec -it sharecellar sharecellar user add admin   # web UI account (no de
 docker logs sharecellar | grep "setup token"              # alternative: first-run token in the UI
 ```
 
-Open `http://<nas-ip>:8080` from the LAN. The UI refuses non-private source addresses. **Never publish the port on the Internet or through the Synology reverse proxy without HTTPS and extra authentication** — and set `web.secure_cookies: true` behind HTTPS.
+Open `http://<nas-ip>:8080` from the LAN. The logs are plain text in `\\NAS\archives\logs\` (open `journal.log`). The UI refuses non-private source addresses. **Never publish the port on the Internet or through the Synology reverse proxy without HTTPS and extra authentication** — and set `web.secure_cookies: true` behind HTTPS.
 
 ## 5. SMB access for shortcuts
 

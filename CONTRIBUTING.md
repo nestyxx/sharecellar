@@ -1,6 +1,8 @@
 # Contributing
 
-Thanks for helping. All code, comments, commit messages and technical docs are in **English** (the README also exists in French).
+*Version française : [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md)*
+
+Thanks for helping. All code, comments, commit messages and technical docs are in **English** (user-facing documentation also exists in French: [docs/fr/](docs/fr/)).
 
 ## Setup
 

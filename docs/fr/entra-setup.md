@@ -1,0 +1,57 @@
+# Application Entra ID, pas à pas
+
+*English version: [../entra-setup.md](../entra-setup.md)*
+
+ShareCellar s'authentifie comme une **application** (sans utilisateur), avec la permission **`Sites.Selected`** : il ne peut toucher que les sites que vous lui accordez explicitement. Utilisez un **certificat** plutôt qu'un secret.
+
+> Pendant les tests, accordez le rôle **`read`**. Un droit en lecture seule rend techniquement impossible à ShareCellar de modifier SharePoint, quelle que soit sa configuration.
+
+## Option A — script (recommandée)
+
+Prérequis : PowerShell 7.4+, `Install-Module Microsoft.Graph -Scope CurrentUser`.
+
+```powershell
+# 1. Créer l'application + le certificat (connexion interactive ; il faut Application Administrator,
+#    et Privileged Role Administrator / Global Administrator pour accorder le consentement)
+./scripts/New-ShareCellarApp.ps1 -Create -AppName "ShareCellar (test)"
+#    -> ./sharecellar-entra-out/{cert.pem,key.pem,config.snippet.yaml}   (ignorés par git)
+
+# 2. Lui donner l'accès LECTURE à UN site de test
+./scripts/New-ShareCellarApp.ps1 -GrantSite -ClientId <client-id> `
+  -SiteUrl https://<tenant>.sharepoint.com/sites/<site-de-test>
+
+# 3. Vérifier qui a accès
+./scripts/New-ShareCellarApp.ps1 -ListSite -SiteUrl https://<tenant>.sharepoint.com/sites/<site-de-test>
+```
+
+Ajoutez `-WhatIf` à n'importe quelle commande pour la simuler. Plus tard, pour le mode live sur ce site : `-GrantSite -Role write` (révoquez d'abord avec `-RevokeSite` ; le script ne sait pas modifier un rôle en place).
+
+## Option B — portail (pas à pas)
+
+1. **Centre d'administration Entra → Identité → Applications → Inscriptions d'applications → Nouvelle inscription.** Nom `ShareCellar`, *Comptes de cet annuaire d'organisation uniquement*. Pas d'URI de redirection. Inscrire. Notez l'**ID d'application (client)** et l'**ID de l'annuaire (locataire)**.
+2. **Certificats et secrets → Certificats → Charger un certificat.** Créez d'abord une paire de clés :
+   ```bash
+   openssl req -x509 -newkey rsa:3072 -nodes -keyout key.pem -out cert.pem -days 730 -subj "/CN=ShareCellar"
+   ```
+   Chargez `cert.pem`. Gardez `key.pem` privé (il va dans le dossier `/config` du NAS, mode 600).
+3. **Autorisations de l'API → Ajouter une autorisation → Microsoft Graph → Autorisations de l'application → `Sites.Selected`.** Puis **Accorder le consentement administrateur**.
+4. Accordez à l'application un rôle **sur le site** (le portail ne sait pas le faire ; passez par Graph — toute identité autorisée à gérer les permissions du site) :
+   ```http
+   POST https://graph.microsoft.com/v1.0/sites/{site-id}/permissions
+   {"roles": ["read"],
+    "grantedToIdentities": [{"application": {"id": "<client-id>", "displayName": "ShareCellar"}}]}
+   ```
+   `{site-id}` se récupère avec `GET /v1.0/sites/<tenant>.sharepoint.com:/sites/<nom>`.
+
+## Ensuite
+
+Renseignez `tenant_id`, `client_id` et les chemins du certificat dans `config.yaml`, puis lancez `sharecellar auth-check`. Il affiche le tenant, l'application, les rôles applicatifs du jeton et, pour chaque site configuré, s'il est joignable et quelles bibliothèques existent.
+
+Pour **ajouter un autre site plus tard** depuis l'interface (*Paramètres → Ajouter un site SharePoint*), accordez d'abord le rôle à l'application sur ce site (étape 4) : sans cela, la recherche du site renvoie « ShareCellar ne peut pas lire ce site ».
+
+## Notes de sécurité
+
+- `Sites.Selected` = moindre privilège. `auth-check` avertit si des rôles larges `Sites.*.All` sont présents.
+- Le certificat expire (2 ans par défaut) : notez la date. Pour le renouveler, chargez un nouveau certificat puis remplacez les fichiers PEM.
+- Ne mettez jamais la clé privée, un secret ou un identifiant de tenant dans git. Le dépôt fournit un détecteur de secrets (`scripts/check_secrets.py`) et un hook pre-commit.
+- Révocable à tout moment : `-RevokeSite`, ou supprimez l'inscription de l'application.

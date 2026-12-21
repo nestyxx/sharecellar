@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from .util import Retention
+from .util import Retention, folder_name
 
 
 class ConfigError(Exception):
@@ -47,10 +47,17 @@ class AuthConfig(_Base):
         return self
 
 
+RESERVED_TOP = {"logs", ".sharecellar"}  # folders ShareCellar owns at the root of the archive
+
+
 class DestinationConfig(_Base):
     root: str = "/archive"
     unc_prefix: str = ""  # shown in shortcuts, e.g. \\NAS\Archives
     max_path_length: int = Field(240, ge=100, le=4000)
+    # Where each file's small description (origin, hash, versions, permissions) is kept:
+    #   hidden: in <root>/.sharecellar/metadata/, so the archive tree is exactly the SharePoint tree;
+    #   beside: next to each file as <name>.scmeta.json (self-describing when a folder is copied away).
+    sidecars: Literal["hidden", "beside"] = "hidden"
 
 
 class DefaultsConfig(_Base):
@@ -109,10 +116,31 @@ class NasEditsConfig(_Base):
     scan_minutes: int = Field(15, ge=1, le=1440)
 
 
+def _check_folder(v: str | None) -> str | None:
+    """A folder on the NAS, relative to ``destination.root``: no drive, no '..', no odd characters."""
+    if v is None:
+        return None
+    parts = [p.strip() for p in str(v).replace("\\", "/").split("/") if p.strip()]
+    for p in parts:
+        if p in {".", ".."} or any(c in p for c in '<>:"|?*') or p.endswith("."):
+            raise ValueError(f"invalid folder name {p!r}")
+    if parts and parts[0].lower() in RESERVED_TOP:
+        raise ValueError(f"{parts[0]!r} is reserved by ShareCellar (logs, internal files)")
+    return "/".join(parts)
+
+
 class LibraryConfig(_Base):
     name: str
     retention: str | None = None
     exclude: list[str] = Field(default_factory=list)
+    # Folder (under the site's folder) receiving this library. Default: the site folder itself when the
+    # site has a single library, a sub-folder named after the library when it has several.
+    folder: str | None = None
+
+    @field_validator("folder")
+    @classmethod
+    def _v_folder(cls, v: str | None) -> str | None:
+        return _check_folder(v)
 
     @field_validator("retention")
     @classmethod
@@ -124,6 +152,16 @@ class SiteConfig(_Base):
     url: str
     libraries: Annotated[list[LibraryConfig], Field(min_length=1)]
     retention: str | None = None
+    label: str | None = None  # display name in the UI (default: the site's own name)
+    enabled: bool = True  # false: kept in the config but neither synced nor archived
+    # Folder on the NAS (under destination.root). Default: the root itself when it is the only site,
+    # a sub-folder named after the site otherwise. Use "" to force the root.
+    folder: str | None = None
+
+    @field_validator("folder")
+    @classmethod
+    def _v_folder(cls, v: str | None) -> str | None:
+        return _check_folder(v)
 
     @field_validator("retention")
     @classmethod
@@ -167,7 +205,7 @@ class AppConfig(_Base):
     graph_base_url: str = "https://graph.microsoft.com/v1.0"
     authority_host: str = "https://login.microsoftonline.com"
     data_dir: str = "/data"
-    journal_dir: str = ""  # default: <destination.root>/_ShareCellar/journal (next to the archive)
+    journal_dir: str = ""  # default: <destination.root>/logs (next to the archive)
     destination: DestinationConfig = Field(default_factory=DestinationConfig)
     defaults: DefaultsConfig = Field(default_factory=DefaultsConfig)
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
@@ -177,14 +215,52 @@ class AppConfig(_Base):
     web: WebConfig = Field(default_factory=WebConfig)
     sites: list[SiteConfig] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _check_layout(self) -> AppConfig:
+        """Two libraries must never be merged into the same NAS folder."""
+        seen: list[tuple[tuple[str, ...], str]] = []
+        for site in self.sites:
+            for lib in site.libraries:
+                parts = tuple(p.lower() for p in self.archive_parts(site, lib))
+                seen.append((parts, f"{site.url} / {lib.name}"))
+        for i, (a, na) in enumerate(seen):
+            for b, nb in seen[i + 1 :]:
+                if a[: len(b)] == b or b[: len(a)] == a:
+                    where = "/" + "/".join(a) if a else "the archive root"
+                    raise ValueError(
+                        f"{na} and {nb} would be written to the same NAS folder ({where}); "
+                        "give each site/library its own 'folder'"
+                    )
+        return self
+
     # --------------------------------------------------------- derived helpers
+    def archive_parts(self, site: SiteConfig, lib: LibraryConfig) -> list[str]:
+        """Folder (relative to destination.root) that receives this library's files.
+
+        A single site / a single library is written straight to the root: the archive looks exactly
+        like the SharePoint library. Several sites or libraries each get their own folder.
+        """
+        if site.folder is not None:
+            base = [p for p in site.folder.split("/") if p]
+        elif len(self.sites) <= 1:
+            base = []
+        else:
+            base = [folder_name(site.label or site.url.rstrip("/").rsplit("/", 1)[-1])]
+        if lib.folder is not None:
+            sub = [p for p in lib.folder.split("/") if p]
+        elif len(site.libraries) <= 1:
+            sub = []
+        else:
+            sub = [folder_name(lib.name)]
+        return [*base, *sub]
+
     @property
     def journal_path(self) -> str:
         """Where the permanent journal lives: with the archive, so it is backed up and kept with it."""
         if self.journal_dir:
             return self.journal_dir
         if self.destination.root:
-            return str(Path(self.destination.root) / "_ShareCellar" / "journal")
+            return str(Path(self.destination.root) / "logs")
         return str(Path(self.data_dir) / "audit")
 
     @property
@@ -236,7 +312,65 @@ def _format_errors(exc: ValidationError, source: str) -> str:
     return "\n".join(lines)
 
 
-def load_config(path: str | os.PathLike[str]) -> AppConfig:
+SETTINGS_FILE = "settings.yaml"
+# What the web UI may manage. Everything else (tenant, certificate, mode, safety gates, paths) stays in
+# config.yaml, which is mounted read-only and edited by an administrator on the NAS.
+MANAGED_KEYS: dict[str, set[str] | None] = {
+    "sites": None,  # the whole list
+    "defaults": {"retention", "schedule"},
+    "nas_edits": {"mode", "settle_minutes", "scan_minutes"},
+    "destination": {"unc_prefix"},
+}
+
+
+def settings_path(data_dir: str | os.PathLike[str]) -> Path:
+    return Path(data_dir) / SETTINGS_FILE
+
+
+def read_settings(data_dir: str | os.PathLike[str]) -> dict:
+    p = settings_path(data_dir)
+    if not p.is_file():
+        return {}
+    try:
+        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{p} is not valid YAML: {exc}") from exc
+    return raw if isinstance(raw, dict) else {}
+
+
+def merge_settings(base: dict, overlay: dict) -> dict:
+    """``base`` (config.yaml) overlaid with the web-managed settings (only the managed keys)."""
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.items()}
+    for key, allowed in MANAGED_KEYS.items():
+        if key not in overlay:
+            continue
+        if allowed is None:
+            out[key] = overlay[key]
+        elif isinstance(overlay[key], dict):
+            section = dict(out.get(key) or {})
+            section.update({k: v for k, v in overlay[key].items() if k in allowed})
+            out[key] = section
+    return out
+
+
+def write_settings(data_dir: str | os.PathLike[str], settings: dict) -> None:
+    p = settings_path(data_dir)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if p.exists():
+        p.with_name(p.name + ".bak").write_bytes(p.read_bytes())
+    header = (
+        "# Réglages gérés depuis l'interface web (page Paramètres). Ils complètent config.yaml :\n"
+        "# les sites et la rétention d'ici remplacent ceux de config.yaml. Peut être édité à la main.\n"
+        "# Settings managed from the web UI (Settings page); they override config.yaml's sites/retention.\n"
+    )
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(
+        header + yaml.safe_dump(settings, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
+    os.replace(tmp, p)
+
+
+def load_raw(path: str | os.PathLike[str]) -> dict:
     p = Path(path)
     if not p.is_file():
         raise ConfigError(f"configuration file not found: {p}")
@@ -246,7 +380,17 @@ def load_config(path: str | os.PathLike[str]) -> AppConfig:
         raise ConfigError(f"{p} is not valid YAML: {exc}") from exc
     if not isinstance(raw, dict):
         raise ConfigError(f"{p}: the top level must be a mapping")
+    return raw
+
+
+def build_config(raw: dict, source: str) -> AppConfig:
     try:
         return AppConfig.model_validate(raw)
     except ValidationError as exc:
-        raise ConfigError(_format_errors(exc, str(p))) from exc
+        raise ConfigError(_format_errors(exc, source)) from exc
+
+
+def load_config(path: str | os.PathLike[str]) -> AppConfig:
+    raw = load_raw(path)
+    overlay = read_settings(raw.get("data_dir") or "/data")
+    return build_config(merge_settings(raw, overlay) if overlay else raw, str(path))

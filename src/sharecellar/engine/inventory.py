@@ -14,7 +14,6 @@ from typing import Any
 from ..config import AppConfig, LibraryConfig, SiteConfig
 from ..db import Database
 from ..graph.api import GraphAPI, GraphError
-from ..util import slugify
 
 log = logging.getLogger("sharecellar.inventory")
 
@@ -28,10 +27,11 @@ class Library:
     drive_id: str
     site_cfg: SiteConfig
     lib_cfg: LibraryConfig
+    parts: tuple[str, ...] = ()  # NAS folder of this library, relative to destination.root
 
     @property
     def archive_parts(self) -> list[str]:
-        return [slugify(self.site_name or self.site_url.rsplit("/", 1)[-1]), slugify(self.name)]
+        return list(self.parts)
 
 
 def ensure_libraries(
@@ -40,7 +40,7 @@ def ensure_libraries(
     """Resolve configured sites/libraries to drive ids (read-only Graph calls)."""
     out: list[Library] = []
     for site in cfg.sites:
-        if site_filter and site.url.lower() != site_filter.lower():
+        if not site.enabled or (site_filter and site.url.lower() != site_filter.lower()):
             continue
         info = graph.resolve_site(site.url)
         drives = {d["name"].lower(): d for d in graph.list_drives(info["id"])}
@@ -62,7 +62,8 @@ def ensure_libraries(
             row = db.one(
                 "SELECT id FROM libraries WHERE site_url=? AND name=?", (site.url, lib.name)
             )
-            out.append(Library(row["id"], site.url, site_name, lib.name, drive["id"], site, lib))
+            out.append(Library(row["id"], site.url, site_name, lib.name, drive["id"], site, lib,
+                               tuple(cfg.archive_parts(site, lib))))  # fmt: skip
     return out
 
 

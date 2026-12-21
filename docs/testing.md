@@ -1,5 +1,7 @@
 # Test protocol (read-only first)
 
+*Version française : [fr/testing.md](fr/testing.md)*
+
 **Rule: nothing is deleted from SharePoint during phases 0–3.** Only the test site designated for ShareCellar is ever used. Each destructive step has a documented way back.
 
 Automated tests (`pytest`, no tenant) cover the engine against an in-memory Graph double: crash recovery at every step, hash mismatch, ETag change between copy and delete, kill switch, deletion caps, exclusions, restore, the web API and its security gates. The phases below validate what a double cannot: the real Microsoft services.
@@ -81,7 +83,7 @@ Pass criteria — the first three are the key unknowns:
 - [ ] our locally computed quickXorHash **equals** the hash SharePoint reports, on every file (else `hash_mismatch` appears in the journal and nothing is deleted);
 - [ ] the checked-out file is skipped (`skipped:checked_out`);
 - [ ] a file with a Purview label (if you can create one) is skipped;
-- [ ] files land under `archive/<site>/<library>/…` with correct modification dates and a `.scmeta.json` sidecar;
+- [ ] files land at the root of the archive folder (same structure as SharePoint) with correct modification dates, and a metadata file under `.sharecellar/metadata/`;
 - [ ] the 300 MB file downloads in ranges; kill the container mid-download (`docker kill`) and restart: it resumes and verifies.
 
 **Rollback:** delete the archive folder. SharePoint was not modified.
@@ -96,6 +98,12 @@ Pass criteria — the first three are the key unknowns:
 Pass criteria: file verified, deleted, **shortcut created and working**, journal complete; `sharecellar restore <ref>` puts back an identical file (hash) and removes the shortcut; interrupting a run loses nothing; then `deletion_method: permanent` and check that the **site quota really decreases** (and note whether a retention policy keeps it from dropping).
 
 **Rollback:** recycle-bin deletes can be restored from SharePoint for ~93 days; otherwise `sharecellar restore` from the NAS.
+
+## Phase 5 — work on the NAS and multi-site
+
+1. Edit an archived file on the NAS: within minutes it must show as "Modified on the NAS" (*Catalog → Modified on the NAS*), then go back (manual: button; auto: after `settle_minutes`).
+2. In *Settings*, add a second site (read-only), check the NAS path preview, save, and confirm the next run inventories it.
+3. Open `logs/journal.log` on the share from a PC: the lines must be readable without any tool.
 
 ## Integration tests (optional, need a tenant)
 

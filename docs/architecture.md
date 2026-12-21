@@ -1,5 +1,7 @@
 # Architecture and decisions
 
+*Version française : [fr/architecture.md](fr/architecture.md)*
+
 ## Stack: Python 3.12 + FastAPI + httpx + SQLite
 
 | Criterion | Decision |
@@ -50,9 +52,9 @@ Each arrow is committed to SQLite *before* the next side effect and every step i
 
 | Fact | Where used | Status |
 |---|---|---|
-| `quickXorHash` present in `file.hashes` for SharePoint files | verification | to confirm on real files |
+| `quickXorHash` present in `file.hashes` for SharePoint files | verification | **confirmed** on a real tenant: our value equals SharePoint's |
 | Delta returns `eTag`, `lastModifiedDateTime`, `file.hashes`, `parentReference.id` | inventory | per docs |
-| `publication.level = checkout` for checked-out files | exclusion | to confirm |
+| `publication.level = checkout` for checked-out files | exclusion | **confirmed**, but Graph returns it only with an explicit `$select=id,publication` (delta and plain GET omit it) — the code asks for it and re-checks right before deleting |
 | `GET …/retentionLabel` readable with `Sites.Selected` | exclusion | to confirm |
-| `POST …/permanentDelete` allowed with `write` role | deletion | to confirm |
+| `POST …/permanentDelete` allowed with `write` role | deletion | **confirmed**; the quota drops immediately and the recycle bin stays empty |
 | `.url` files accepted and synced in a library | stubs | to confirm (phase 0) |

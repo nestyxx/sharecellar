@@ -87,9 +87,9 @@ def test_audit_chain_detects_tampering(tmp_path):
         log.write("detected", path=f"f{i}", size=i)
     log.write("skipped:pinned", path="x")
     assert log.verify()[0]
-    lines = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+    lines = (tmp_path / "journal.jsonl").read_text(encoding="utf-8").splitlines()
     lines[2] = lines[2].replace('"size":2', '"size":3')
-    (tmp_path / "audit.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (tmp_path / "journal.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     ok, _, msg = AuditLog(tmp_path).verify()
     assert not ok and "line 3" in msg
 
@@ -151,7 +151,7 @@ def test_journal_lives_next_to_the_archive_by_default(tmp_path):
     from sharecellar.config import load_config
 
     cfg = load_config(Path(__file__).parent.parent / "config.example.yaml")
-    assert cfg.journal_path.replace("\\", "/").endswith("/archive/_ShareCellar/journal")
+    assert cfg.journal_path.replace("\\", "/").endswith("/archive/logs")
     cfg.journal_dir = str(tmp_path / "elsewhere")
     assert cfg.journal_path == str(tmp_path / "elsewhere")
 

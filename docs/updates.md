@@ -1,5 +1,7 @@
 # Updates: automatic, pinned, rollback
 
+*Version française : [fr/updates.md](fr/updates.md)*
+
 ## How a release reaches the NAS
 
 ```
@@ -29,7 +31,7 @@ version, runs read-only with all capabilities dropped, has no published port. Do
 Use a version tag instead of `latest`, and update it by hand during your maintenance window:
 
 ```yaml
-image: ghcr.io/nestyxx/sharecellar:0.1        # follows 0.1.x only
+image: ghcr.io/nestyxx/sharecellar:0.2        # follows 0.2.x only
 ```
 
 Watchtower still updates within that tag (a new `0.1.x`), never across minor versions.
@@ -37,7 +39,7 @@ Watchtower still updates within that tag (a new `0.1.x`), never across minor ver
 ## Push a fix quickly ("something broke")
 
 ```bash
-git tag v0.1.1 && git push origin v0.1.1      # CI builds and publishes the image
+git tag v0.2.1 && git push origin v0.2.1      # CI builds and publishes the image
 ```
 
 Every NAS with the opt-in label picks it up at its next 03:30, or immediately:
@@ -54,7 +56,9 @@ docker exec watchtower /watchtower --run-once --label-enable      # or force Wat
 docker compose up -d
 ```
 
-If you run Watchtower, pin the tag (`:0.1.0`) so it does not climb back to `latest`.
+If you run Watchtower, pin the tag (`:0.1.5`) so it does not climb back to `latest`.
+
+Going back from 0.2 to 0.1.x: the logs have been moved to `logs/` (see [layout-and-logs.md](layout-and-logs.md)); 0.1.x would start a new journal in `_ShareCellar/journal/`. Copy the old files back first if you need the chain to continue.
 
 ## What the journal shows
 

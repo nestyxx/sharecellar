@@ -1,5 +1,7 @@
 # Working on archived files (on the NAS)
 
+*Version française : [fr/nas-edits.md](fr/nas-edits.md)*
+
 SharePoint is for today's work; the NAS holds what nobody touched for years. Sometimes someone must open an
 old file and change it. The shortcut (`name (archivé).url`) opens the file **on the NAS**, over the LAN or VPN,
 and it can be edited there. ShareCellar takes that into account instead of fighting it.
@@ -49,5 +51,5 @@ files must be restored in smaller pieces.
 ## Permissions on the NAS
 
 People who must be able to edit archived files need **write** access to the archive share (the shortcut opens the
-file in place). Everything else about the share still applies: back it up, and keep the journal folder
-(`_ShareCellar/`) writable by the service account only.
+file in place). Everything else about the share still applies: back it up, and keep the `logs/` and `.sharecellar/` folders
+writable by the service account only (read-only for everybody else).

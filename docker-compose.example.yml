@@ -16,8 +16,8 @@ services:
       # If auth.type is "secret": SHARECELLAR_CLIENT_SECRET: "..." (prefer a secret *file*).
     volumes:
       - /volume1/docker/sharecellar/config:/config:ro   # config.yaml, cert.pem, key.pem
-      - /volume1/docker/sharecellar/data:/data          # SQLite state, session key, reports
-      - /volume1/archives:/archive                      # the "cellar": archived files + the permanent journal
+      - /volume1/docker/sharecellar/data:/data          # SQLite state, session key, reports, settings.yaml (web UI settings)
+      - /volume1/archives:/archive                      # the "cellar": your archived files at its root + logs/ (readable logs)
     labels:
       # Automatic updates, opt-in: picked up by docker-compose.autoupdate.yml (Watchtower).
       com.centurylinklabs.watchtower.enable: "true"

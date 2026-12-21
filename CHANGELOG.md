@@ -2,6 +2,25 @@
 
 All notable changes are documented here. Format based on Keep a Changelog; versions follow SemVer.
 
+## [0.2.0] - 2026-12-21
+
+### Changed (breaking layout change)
+- **Flat archive layout.** Files are written at the **root** of the archive folder, in their original SharePoint structure.
+  A site/library sub-folder is added only when several sites or libraries are archived (overridable with `folder` on a site or library). Existing archives keep the paths recorded in the catalog.
+- **Readable logs in `<archive>/logs/`**: `journal.log` (human-readable, day by day, FR/EN), `runs.log` (one line per run), `runs/<date>_run-N.log`, plus the hash-chained `journal.jsonl`. The old `_ShareCellar/journal/` (or `data/audit`) content is migrated automatically at first start, chain intact.
+- Per-file metadata moves to a hidden `.sharecellar/metadata/` folder (temporary downloads in `.sharecellar/tmp/`); `destination.sidecars: beside` restores the old `<name>.scmeta.json` next to each file.
+- Web interface redesigned in the WebGest visual language (flat, accent per module, dark theme, mobile layout).
+- `/api/overview` and the interface show one card per SharePoint site with its NAS folder, retention and archived volume.
+
+### Added
+- **Settings page** (web): add a SharePoint site (address lookup, library picker, NAS folder choice, retention, exclusions, live path preview and collision check), pause/edit/remove sites, default retention, schedule (presets or cron), NAS-edit behaviour, shortcut network path. Applied without restart; stored in `/data/settings.yaml` (layered over `config.yaml`; mode and safety stay in `config.yaml`).
+- `sites[].label`, `sites[].enabled`, `sites[].folder`, `libraries[].folder`, `destination.sidecars` options; layout validation that refuses libraries sharing or nesting NAS folders.
+- Log files viewer/downloader in the *Journal* page; `/api/settings*` and `/api/logs*` endpoints.
+- Documentation in French (`docs/fr/`, `README.fr.md`, `SECURITY.fr.md`, `CONTRIBUTING.fr.md`), user guide and layout/logs guide.
+
+### Removed
+- The GitHub wiki sources (`docs/wiki/`) and the wiki sync workflow: documentation lives in `docs/` (EN) and `docs/fr/` (FR).
+
 ## [0.1.5] - 2026-12-21
 
 ### Fixed

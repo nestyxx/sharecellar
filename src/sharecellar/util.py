@@ -200,6 +200,12 @@ def slugify(text: str) -> str:
     return s or "x"
 
 
+def folder_name(text: str) -> str:
+    """A readable NAS folder name from a SharePoint name: keeps accents and spaces, drops what NAS/Windows refuse."""
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", text).strip(" .-")
+    return re.sub(r"\s+", " ", s) or "x"
+
+
 def human_size(n: float) -> str:
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
         if abs(n) < 1024 or unit == "TiB":
