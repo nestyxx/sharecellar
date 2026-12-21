@@ -29,6 +29,14 @@ def _service(args: argparse.Namespace) -> Service:
     return Service(cfg)
 
 
+def _operator() -> str:
+    """Who is at the keyboard. In a container the uid often has no passwd entry (getuser fails)."""
+    try:
+        return getpass.getuser()
+    except (KeyError, OSError):
+        return f"uid:{os.getuid()}" if hasattr(os, "getuid") else "cli"
+
+
 def _p(msg: str = "") -> None:
     print(msg, flush=True)
 
@@ -190,7 +198,7 @@ def cmd_confirm(args: argparse.Namespace) -> int:
         _p("Refusing: needs mode 'live' and safety.allow_deletions: true.")
         return 2
     try:
-        svc.confirm_deletions(args.plan_id, getpass.getuser())
+        svc.confirm_deletions(args.plan_id, _operator())
     except ValueError as exc:
         _p(str(exc))
         return 1

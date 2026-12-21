@@ -154,3 +154,15 @@ def test_journal_lives_next_to_the_archive_by_default(tmp_path):
     assert cfg.journal_path.replace("\\", "/").endswith("/archive/_ShareCellar/journal")
     cfg.journal_dir = str(tmp_path / "elsewhere")
     assert cfg.journal_path == str(tmp_path / "elsewhere")
+
+
+def test_operator_name_survives_a_uid_without_passwd_entry(monkeypatch):
+    import getpass
+
+    from sharecellar import cli
+
+    def boom():
+        raise KeyError("getpwuid(): uid not found: 1028")
+
+    monkeypatch.setattr(getpass, "getuser", boom)
+    assert cli._operator().startswith(("uid:", "cli"))
