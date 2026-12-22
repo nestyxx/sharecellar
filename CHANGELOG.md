@@ -2,6 +2,11 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [Non publié]
+
+### Corrigé
+- `sharecellar status` affichait « UTC » à côté d'une heure locale.
+
 ## [0.4.0] - 2026-12-22
 
 ### Modifié (changement d'arborescence)

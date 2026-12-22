@@ -273,7 +273,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     nxt = svc.next_run()
     _p(
         f"Planification : {cfg.defaults.schedule}"
-        + (f" (prochain {nxt:%Y-%m-%d %H:%M} UTC)" if nxt else "")
+        + (f" (prochain {nxt:%Y-%m-%d %H:%M %Z})" if nxt else "")
     )
     for r in svc.db.query(
         "SELECT state, count(*) n, coalesce(sum(size),0) b FROM catalog GROUP BY state"
