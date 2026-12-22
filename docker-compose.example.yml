@@ -2,7 +2,7 @@
 # (Synology : Container Manager > Projet > Créer, ou Dockge). Voir docs/synology.md.
 services:
   sharecellar:
-    image: ghcr.io/nestyxx/sharecellar:latest   # ou figez une version, par ex. :0.4.0 (voir docs/updates.md)
+    image: ghcr.io/nestyxx/sharecellar:latest   # ou figez une version, par ex. :0.5.0 (voir docs/updates.md)
     container_name: sharecellar
     restart: unless-stopped
     # À lancer sous l'identité propriétaire des dossiers partagés. Sous DSM : `id <votre-utilisateur-de-service>` en SSH.

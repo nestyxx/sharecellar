@@ -6,7 +6,7 @@ Pour les personnes qui utilisent l'interface chez le client.
 
 SharePoint garde vos documents de travail. Ceux que **plus personne n'a modifiés depuis plusieurs années** (3 ans par défaut)
 sont déplacés automatiquement, de nuit, vers le serveur de stockage de votre entreprise (le NAS). À la place du fichier,
-SharePoint garde un petit **raccourci** qui porte le même nom suivi de « (archivé) ». L'interface vous permet de **garder la
+SharePoint peut garder un petit **raccourci** qui porte le même nom suivi de « (archivé) » (réglable). L'interface vous permet de **garder la
 main** : « ce dossier, on ne l'archive jamais », retrouver un fichier archivé, le remettre dans SharePoint, régler les paramètres.
 
 ## 2. Se connecter
@@ -14,19 +14,19 @@ main** : « ce dossier, on ne l'archive jamais », retrouver un fichier archivé
 Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fournie par votre prestataire, par exemple
 `http://nas-client:8080`. Il n'existe **aucun compte par défaut** : demandez la création du vôtre à votre administrateur
 (mot de passe de 12 caractères minimum). L'interface n'est **pas accessible depuis Internet**, c'est voulu. En bas à gauche :
-thème sombre/clair, changement de mot de passe (cliquez sur votre nom), déconnexion.
+*Paramètres*, *Replier le menu*, changement de mot de passe (cliquez sur votre nom), déconnexion.
 
 ## 3. Le bandeau de mode (Vue d'ensemble)
 
-**DRY-RUN** : simulation, rien n'est copié ni supprimé · **COPY** : fichiers copiés et vérifiés sur le NAS, SharePoint intact ·
-**LIVE** : les fichiers vérifiés sont supprimés de SharePoint et remplacés par un raccourci.
+**Simulation** : rien n'est copié ni supprimé · **Copie** : fichiers copiés et vérifiés sur le NAS, SharePoint intact ·
+**Réel** : les fichiers vérifiés sont supprimés de SharePoint (avec ou sans raccourci, selon le réglage).
 
 ## 4. Les pages
 
 | Page | Ce qu'on y fait |
 |---|---|
 | **Vue d'ensemble** | Mode, fichiers archivés, espace libéré, prochain passage, travail fait sur le NAS, une carte par site SharePoint (dossier du NAS, rétention, quota), derniers passages. Boutons : *Lancer maintenant*, *Actualiser l'inventaire*, *Arrêt d'urgence* |
-| **Explorateur** | Parcourir une bibliothèque. Statut de chaque élément : **actif** (la flèche indique quand il deviendra archivable), **archivable**, **épinglé** (jamais archivé), **archivé**. Clic droit ou `⋯` : *Ne jamais archiver*, *Rétention personnalisée…*, *Archiver maintenant*, *Restaurer*, *Remonter le dossier…*, *Ouvrir dans SharePoint* |
+| **Explorateur** | Parcourir une bibliothèque (*Arborescence*) ou voir la liste des seuls fichiers qui peuvent partir (*Archivables*). *Anciens depuis plus de* : le réglage en place, ou 1 à 5 ans pour voir ce que donnerait une autre durée (aucune règle n'est modifiée). Statut de chaque élément : **actif** (la flèche indique quand il deviendra archivable), **archivable**, **épinglé** (jamais archivé), **archivé**. Clic droit ou `⋯` : *Ne jamais archiver*, *Rétention personnalisée…*, *Archiver maintenant*, *Restaurer*, *Remonter le dossier…*, *Ouvrir dans SharePoint* |
 | **Catalogue** | Tous les fichiers connus de ShareCellar. Filtres : archivés, **modifiés sur le NAS**, copiés, en échec, ignorés. Recherche par nom ou chemin. *Restaurer*, *Remonter la version du NAS*, *Réessayer* |
 | **Journal** | *Journal* : toutes les actions, filtrables. *Passages* : une ligne par passage. *Fichiers de logs* : les fichiers texte stockés sur le NAS (`logs/`), à afficher ou télécharger. *Vérifier l'intégrité* prouve que le journal n'a pas été modifié |
 | **Règles** | Vos épinglages et rétentions par dossier ; export en YAML |
@@ -40,7 +40,8 @@ thème sombre/clair, changement de mot de passe (cliquez sur votre nom), déconn
   (au nom du site, ou un autre nom) et la rétention → l'aperçu affiche le chemin exact sur le NAS → *Enregistrer*. Un interrupteur met un
   site en pause ; *Modifier* le change ; la corbeille le retire de la configuration (impossible tant qu'il contient des fichiers archivés).
 - **Général** : rétention par défaut, planification (quotidienne, hebdomadaire ou expression cron), que faire quand un fichier est modifié
-  sur le NAS (remontée manuelle ou automatique), chemin réseau utilisé dans les raccourcis (`\\NAS\archives`).
+  sur le NAS (remontée manuelle ou automatique), *Laisser un raccourci dans SharePoint* (oui ou non, modifiable aussi site par
+  site) et chemin réseau utilisé dans les raccourcis (`\\NAS\archives`).
 - **Sécurité et stockage** : vue en lecture seule de ce qui est fixé dans `config.yaml` (mode, suppressions autorisées, méthode de
   suppression, dossier d'archive, dossier des logs).
 
@@ -48,9 +49,9 @@ Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Vo
 
 ## 6. Retrouver et ouvrir un fichier archivé
 
-Dans SharePoint, cherchez le nom puis **double-cliquez** sur `Nom du fichier (archivé).url` : le fichier s'ouvre depuis le NAS —
+**Avec raccourci** : dans SharePoint, cherchez le nom puis **double-cliquez** sur `Nom du fichier (archivé).url` : le fichier s'ouvre depuis le NAS —
 **sur un poste Windows relié au réseau de l'entreprise ou au VPN uniquement** (pas depuis le navigateur seul, Teams, un Mac ou un
-téléphone). Dans ShareCellar : **Catalogue**, recherche par nom ou chemin, **Restaurer** pour le remettre dans SharePoint. Vous pouvez
+téléphone). **Sans raccourci**, rien ne reste dans SharePoint : passez par le Catalogue ou par le NAS. Dans ShareCellar : **Catalogue**, recherche par nom ou chemin, **Restaurer** pour le remettre dans SharePoint. Vous pouvez
 aussi parcourir `\\NAS\archives` directement : les fichiers y sont, dans leurs dossiers d'origine. Le contenu archivé n'est plus trouvé par
 la recherche SharePoint ni par Copilot.
 

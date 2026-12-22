@@ -9,8 +9,8 @@ const I18N = {
     logout: "Déconnexion", login: "Connexion", username: "Identifiant", password: "Mot de passe", signin: "Se connecter",
     setup: "Première configuration", setup_help: "Aucun compte n'existe. Saisissez le jeton affiché dans le journal du conteneur, puis créez le compte administrateur.",
     token: "Jeton de configuration", create: "Créer le compte", pw_min: "12 caractères minimum",
-    mode: "Mode", mode_dry: "Simulation : rien n'est copié ni supprimé.", mode_copy: "Pilote : les fichiers sont copiés et vérifiés sur le NAS, SharePoint n'est jamais modifié.",
-    mode_live: "Actif : les fichiers vérifiés sont supprimés de SharePoint.",
+    mode: "Mode", mode_dry: "rien n'est copié ni supprimé.", mode_copy: "les fichiers sont copiés et vérifiés sur le NAS, SharePoint n'est pas modifié.",
+    mode_live: "les fichiers vérifiés sont supprimés de SharePoint.",
     archived_files: "Fichiers archivés", freed: "Espace libéré", saving: "Économie estimée / mois", next_run: "Prochain passage",
     run_now: "Lancer maintenant", sync: "Actualiser l'inventaire", kill_on: "Arrêt d'urgence", kill_off: "Lever l'arrêt d'urgence",
     killed: "ARRÊT D'URGENCE ACTIF : plus aucune action ne sera lancée.", running: "Un traitement est en cours…",
@@ -26,7 +26,7 @@ const I18N = {
     restore_folder_count: "fichier(s) archivé(s)", restore_folder_edited: "dont modifié(s) sur le NAS (leur version du NAS sera remontée)",
     nas_work: "Travail sur le NAS", nas_work_modified: "modifié(s) sur le NAS", nas_work_missing: "introuvable(s)",
     nas_mode_manual: "Remontée manuelle", nas_mode_auto: "Remontée automatique après", nas_minutes: "min",
-    retention_prompt: "Durée de rétention pour ce dossier (ex. 10y, 18m, 90d)",
+    retention_prompt: "Archiver ce qui n'a pas été modifié depuis",
     confirm_archive: "Archiver ce fichier maintenant ?", confirm_restore: "Restaurer ce fichier dans SharePoint ?",
     queued: "Action mise en file d'attente.", dryrun_note: "Mode simulation : l'action sera enregistrée mais rien ne sera modifié.",
     cancel: "Annuler", ok: "Valider", close: "Fermer", delete: "Supprimer", save: "Enregistrer", saved: "Enregistré",
@@ -38,10 +38,19 @@ const I18N = {
     deletions_blocked: "La configuration n'autorise pas les suppressions (mode « live » et safety.allow_deletions requis dans config.yaml).",
     failed: "en échec", retry: "Réessayer", none: "Aucun résultat", loading: "Chargement…", error: "Erreur", action: "Action", result: "Résultat",
     when: "Date", run: "Passage", candidates: "Candidats", archived: "Archivés", errors: "Erreurs", skipped: "Ignorés",
-    theme_dark: "Thème sombre", theme_light: "Thème clair", language: "Langue", change_pw: "Mot de passe", current_pw: "Mot de passe actuel", new_pw: "Nouveau mot de passe",
+    change_pw: "Mot de passe", current_pw: "Mot de passe actuel", new_pw: "Nouveau mot de passe",
     events: "Événements", all_actions: "Tout", folder_empty: "Dossier vide", old_files: "anciens", sync_started: "Traitement lancé.",
     explorer_empty: "Aucun site synchronisé pour l'instant. Ajoutez un site dans Paramètres, puis actualisez l'inventaire.",
     only_nas_modified: "Modifiés sur le NAS",
+    signout: "Se déconnecter", collapse_menu: "Replier le menu", expand_menu: "Déplier le menu", open_menu: "Ouvrir le menu",
+    sub_overview: "Vue d'ensemble de l'archivage SharePoint.", sub_catalog: "Tous les fichiers suivis par ShareCellar : retrouver, restaurer.",
+    sub_plan: "Ce qui serait archivé au prochain passage.",
+    view_tree: "Arborescence", view_old: "Archivables", older_than: "Anciens depuis plus de", age_rule: "Réglage en place",
+    age_note: "Affichage seulement : la rétention réglée ne change pas.", old_none: "Aucun fichier à archiver avec ce critère.",
+    old_of: "fichier(s)", old_first: "les 500 plus anciens sont affichés", old_outside: "pas encore concerné(s) par la rétention réglée",
+    shortcuts_label: "Laisser un raccourci dans SharePoint",
+    shortcuts_hint: "Désactivé : rien n'est laissé à la place du fichier. On le retrouve sur le NAS ou dans le Catalogue, d'où on le restaure. Les raccourcis déjà posés restent.",
+    site_shortcuts: "Raccourci dans SharePoint", inherit: "Réglage général",
     /* journal */
     j_journal: "Journal", j_runs: "Passages", j_files: "Fichiers de logs", journal_where: "Journal permanent, conservé avec l'archive : jamais tourné ni purgé.",
     logs_where: "Dossier des logs sur le NAS", logs_help: "Des fichiers texte lisibles : journal.log (tout ce qui se passe, jour par jour), runs.log (une ligne par passage) et le détail de chaque passage dans le dossier runs.",
@@ -51,10 +60,10 @@ const I18N = {
     add_site: "Ajouter un site SharePoint", edit: "Modifier", site_label: "Nom affiché", site_url: "Adresse du site SharePoint",
     site_url_hint: "Par exemple https://contoso.sharepoint.com/sites/Compta", find_site: "Rechercher le site", pick_libs: "Bibliothèques à archiver",
     nas_folder: "Dossier sur le NAS", nas_auto: "Dossier au nom du site (automatique)", nas_sub: "Dossier avec un autre nom",
-    nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Hérite du réglage général",
+    nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Comme le site",
     exclusions: "Exclusions (une par ligne, ex. **/Modèles/**)", will_land: "Les fichiers seront rangés dans", site_paused: "En pause", site_active: "Actif",
     confirm_remove_site: "Retirer ce site de la configuration ? Aucun fichier n'est supprimé.", remove: "Retirer", paused_help: "Un site en pause n'est ni synchronisé ni archivé.",
-    default_retention: "Rétention par défaut", retention_hint: "Durée sans modification avant archivage : 90d, 18m, 5y…", schedule: "Planification", custom: "Personnalisée",
+    default_retention: "Rétention par défaut", retention_hint: "Durée sans modification avant archivage.", schedule: "Planification", custom: "Personnalisée",
     sch_daily2: "Tous les jours à 2 h", sch_daily23: "Tous les jours à 23 h", sch_sat: "Le samedi à 3 h", sch_mon: "Le lundi à 3 h", cron_hint: "Expression cron, heure du conteneur",
     nas_edits_title: "Fichiers modifiés sur le NAS", nas_edits_help: "Si quelqu'un modifie un fichier archivé, il est repéré. En manuel, on le remonte à la demande ; en automatique, il retourne seul dans SharePoint une fois laissé tranquille.",
     nas_manual: "Manuel (à la demande)", nas_auto_mode: "Automatique", settle: "Remonter après (minutes sans modification)", scan: "Vérifier toutes les (minutes)",
@@ -68,7 +77,7 @@ const I18N = {
   },
 };
 const ACTION_LABEL = {
-  fr: { detected: "détecté", copied: "copié", verified: "vérifié", deleted: "supprimé", stub_created: "raccourci créé", restored: "restauré", error: "erreur", nas_modified: "modifié sur le NAS", nas_missing: "absent du NAS" },
+  fr: { detected: "détecté", copied: "copié", verified: "vérifié", deleted: "supprimé", stub_created: "raccourci créé", restored: "restauré", no_stub: "archivé sans raccourci", error: "erreur", nas_modified: "modifié sur le NAS", nas_missing: "absent du NAS" },
 };
 const EVENT_LABEL = {
   fr: { run_started: "passage démarré", run_finished: "passage terminé", service_started: "service démarré", login: "connexion", login_failed: "connexion refusée", user_created: "compte créé", password_changed: "mot de passe changé", deletions_confirmed: "suppressions autorisées", deletions_revoked: "autorisation retirée", emergency_stop: "arrêt d'urgence", emergency_stop_lifted: "arrêt d'urgence levé", restore_requested: "restauration demandée", rule_set: "règle enregistrée", config_changed: "configuration modifiée" },
@@ -76,6 +85,22 @@ const EVENT_LABEL = {
 
 let SESSION = null;
 const t = (k) => I18N.fr[k] || k;
+const MODE_LABEL = { "dry-run": "Simulation", copy: "Copie", live: "Réel" };
+const STATUS_LABEL = { ok: "réussi", done: "terminé", failed: "échec", error: "erreur", stopped: "arrêté", running: "en cours", queued: "en attente" };
+const JOB_LABEL = { archive: "archivage", restore: "restauration" };
+const modeBadge = (m) => h("span", { class: "mode " + m }, MODE_LABEL[m] || m);
+const AGES = ["1y", "2y", "3y", "4y", "5y", "7y", "10y"];
+// Liste de durées, partout la même. ``inherit`` ajoute le choix « hériter » (valeur vide).
+function ageSelect(attrs, current, inherit) {
+  const values = current && !AGES.includes(current) ? [current, ...AGES] : AGES;
+  const el = h("select", attrs, inherit ? h("option", { value: "" }, inherit) : null, values.map((v) => h("option", { value: v }, retFr(v))));
+  el.value = current || (inherit ? "" : "3y");
+  return el;
+}
+function searchField(attrs) {
+  const input = h("input", { type: "search", autocomplete: "off", ...attrs });
+  return { input, node: h("div", { class: "search", role: "search" }, ic("search"), input) };
+}
 // « 5y » → « 5 ans », « 18m » → « 18 mois », « 90d » → « 90 jours » (affichage seulement).
 const retFr = (v) => { const m = /^(\d+)\s*([ymd])$/i.exec(v || ""); return m ? m[1] + " " + ({ y: +m[1] > 1 ? "ans" : "an", m: "mois", d: +m[1] > 1 ? "jours" : "jour" })[m[2].toLowerCase()] : (v || "—"); };
 const SKIP_FR = { pinned: "épinglé", checked_out: "extrait (en cours de modification)", modified_during_archive: "modifié pendant l'archivage", modified_since_detection: "modifié depuis la détection",
@@ -86,8 +111,6 @@ const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)]
 
 // ---------------------------------------------------------------- helpers
 const ic = (name, cls) => h("span", { class: "ms " + (cls || ""), "aria-hidden": "true" }, name);
-function applyTheme(th) { document.documentElement.dataset.theme = th; localStorage.setItem("sc_theme", th); }
-applyTheme(localStorage.getItem("sc_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 const LOGO_BODY = "M865.5,1074.3c-199,13.3-398.1,13.3-597.1,0c-112-7.5-201.3-96.7-208.8-208.8c-13.3-199-13.3-398.1,0-597.1c7.5-112,96.7-201.3,208.8-208.8c199-13.3,398.1-13.3,597.1,0c112,7.5,201.3,96.7,208.8,208.8c13.3,199,13.3,398.1,0,597.1C1066.8,977.5,977.5,1066.8,865.5,1074.3z";
 const LOGO_GLYPH = "M717,292.3c-47.4-35-107.4-53.9-171.8-48.4C422.1,254.3,323.3,354,314.1,477.2c-11.1,148.6,106.6,273,252.9,273c55.8,0,107.4-18.2,149.4-48.9c11.7-8.5,25.8-13.1,40.2-13.1h0c35.3,0,64-28.7,64-64v-77.7v-99.9v-77.7c0-35.3-28.7-64-64-64h-0.4C742.1,304.9,728.3,300.7,717,292.3z M566.9,650.3c-84.7,0-153.7-68.9-153.7-153.7s68.9-153.7,153.7-153.7c84.7,0,153.7,68.9,153.7,153.7S651.7,650.3,566.9,650.3z";
 // Même logo que les autres applications Arobase (arrondi + « a » blanc), aux couleurs de ShareCellar.
@@ -117,19 +140,21 @@ function h(tag, attrs, ...kids) {
 }
 const fmtSize = (n) => {
   if (n === null || n === undefined) return "";
-  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0, v = Number(n);
+  const u = ["o", "Ko", "Mo", "Go", "To"]; let i = 0, v = Number(n);
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return (i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + u[i];
+  const digits = i === 0 ? 0 : 1;
+  return v.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + " " + u[i];
 };
 const loc = () => "fr-FR";
 const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(loc()) : "");
 const fmtDateTime = (s) => (s ? new Date(s).toLocaleString(loc(), { dateStyle: "short", timeStyle: "medium" }) : "");
 const fmtShort = (s) => (s ? new Date(s).toLocaleString(loc(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 const fmtNum = (n) => Number(n || 0).toLocaleString(loc());
+const fmtCount = (n) => fmtNum(n) + (Number(n) > 1 ? " fichiers" : " fichier");
 const runDetail = (d) => {
   const m = Object.fromEntries([...(d || "").matchAll(/(\w+)=(\S+)/g)].map((x) => [x[1], x[2]]));
   if (!m.candidates) return d;
-  return m.status + " · " + m.candidates + " " + t("candidates").toLowerCase() + " · " + m.archived + " " + t("archived").toLowerCase() + " · " + m.skipped + " " + t("skipped").toLowerCase() + " · " + m.errors + " " + t("errors").toLowerCase();
+  return (STATUS_LABEL[m.status] || m.status) + " · " + m.candidates + " " + t("candidates").toLowerCase() + " · " + m.archived + " " + t("archived").toLowerCase() + " · " + m.skipped + " " + t("skipped").toLowerCase() + " · " + m.errors + " " + t("errors").toLowerCase();
 };
 const lastSeg = (u) => String(u || "").replace(/\/+$/, "").split("/").pop();
 
@@ -183,27 +208,34 @@ async function promptDialog(title, label, value = "", type = "text") {
 }
 
 // ----------------------------------------------------------------- shell
-const NAV = [["overview", "dashboard"], ["explorer", "folder_open"], ["catalog", "inventory_2"], ["journal", "history"], ["rules", "push_pin"], ["plan", "fact_check"], null, ["settings", "settings"]];
-const ROUTES = NAV.filter(Boolean).map((r) => r[0]);
+const NAV = [["overview", "dashboard"], ["explorer", "folder_open"], ["catalog", "inventory_2"], ["journal", "history"], ["rules", "push_pin"], ["plan", "fact_check"]];
+const ROUTES = [...NAV.map((r) => r[0]), "settings"];
 const route = () => (location.hash.replace("#/", "") || "overview").split("?")[0];
 let BADGES = {};
 
 function shell(module, content) {
   const cur = route();
   const root = document.getElementById("app");
-  const dark = document.documentElement.dataset.theme === "dark";
-  root.replaceChildren(h("div", { class: "layout" },
-    h("aside", { id: "sidebar" },
-      h("div", { class: "brand" }, LOGO(), h("div", {}, h("b", {}, "ShareCellar"), h("small", {}, t("tagline")))),
-      h("nav", { "aria-label": "Navigation principale" }, NAV.map((n) => !n ? h("div", { class: "nav-sep" }) :
-        h("a", { class: "sidebar-link m-" + n[0], href: "#/" + n[0], "aria-current": n[0] === cur ? "page" : null }, ic(n[1]), h("span", { class: "lbl" }, t(n[0])),
-          BADGES[n[0]] ? h("span", { class: "pastille" }, BADGES[n[0]]) : null))),
-      h("div", { class: "sidebar-foot" },
-        h("div", { class: "row" }, h("span", { class: "mode " + SESSION.mode, title: t("mode") }, SESSION.mode.toUpperCase())),
-        h("button", { class: "sidebar-link", onclick: () => { applyTheme(dark ? "light" : "dark"); render(); } }, ic(dark ? "light_mode" : "dark_mode"), h("span", { class: "lbl" }, dark ? t("theme_light") : t("theme_dark"))),
-        h("button", { class: "sidebar-link", onclick: safe(changePassword), title: t("change_pw") }, h("span", { class: "avatar" }, SESSION.user.slice(0, 2)), h("span", { class: "lbl" }, SESSION.user)),
-        h("button", { class: "sidebar-link", onclick: safe(async () => { await api("/logout", { method: "POST" }); SESSION = null; await boot(); }) }, ic("logout"), h("span", { class: "lbl" }, t("logout"))))),
-    h("main", { id: "main", tabindex: "-1", class: "m-" + module }, content, pageFoot())));
+  const small = localStorage.getItem("sc_menu") === "reduit";
+  const link = ([id, icon]) => h("a", { class: "sidebar-link m-" + id, href: "#/" + id, "aria-current": id === cur ? "page" : null, title: small ? t(id) : null },
+    ic(icon), h("span", { class: "lbl" }, t(id)), BADGES[id] ? h("span", { class: "pastille" }, BADGES[id]) : null);
+  const logout = safe(async () => { await api("/logout", { method: "POST" }); SESSION = null; await boot(); });
+  const aside = h("aside", { id: "sidebar", class: small ? "reduit" : "" },
+    h("div", { class: "brand" }, LOGO(), h("b", {}, "ShareCellar")),
+    h("nav", { class: "main-nav", "aria-label": "Navigation principale" }, NAV.map(link)),
+    h("div", { class: "mode-line" }, modeBadge(SESSION.mode)),
+    h("nav", { class: "nav-foot" }, link(["settings", "settings"]),
+      h("button", { class: "sidebar-link menu-toggle", title: small ? t("expand_menu") : t("collapse_menu"), onclick: () => { localStorage.setItem("sc_menu", small ? "" : "reduit"); render(); } },
+        ic(small ? "left_panel_open" : "left_panel_close"), h("span", { class: "lbl" }, t("collapse_menu"))),
+      h("button", { class: "sidebar-link only-reduit", title: t("signout"), "aria-label": t("signout"), onclick: logout }, ic("logout"))),
+    h("div", { class: "account" },
+      h("span", { class: "avatar", title: SESSION.user }, SESSION.user.slice(0, 2)),
+      h("div", { class: "lbl" }, h("button", { class: "account-name", title: t("change_pw"), onclick: safe(changePassword) }, SESSION.user),
+        h("button", { class: "account-out", onclick: logout }, t("signout")))));
+  const topbar = h("div", { class: "topbar" }, h("button", { class: "icon", "aria-label": t("open_menu"), onclick: () => aside.classList.add("ouvert") }, ic("menu", "lg")), "ShareCellar");
+  root.replaceChildren(h("div", { class: "layout" }, aside,
+    h("div", { class: "backdrop", onclick: () => aside.classList.remove("ouvert") }),
+    h("main", { id: "main", tabindex: "-1", class: "m-" + module }, h("div", { class: "content" }, topbar, content, pageFoot()))));
 }
 // Pied de page commun aux applications Arobase : mentions, version, outils.
 const pageFoot = () => h("footer", { class: "page-foot" },
@@ -211,7 +243,8 @@ const pageFoot = () => h("footer", { class: "page-foot" },
     h("a", { href: "https://github.com/nestyxx/sharecellar", target: "_blank", rel: "noopener", title: "Code source" }, "ShareCellar v" + SESSION.version)),
   h("p", {}, "Interface conçue avec ", h("a", { href: "https://www.anthropic.com/claude", target: "_blank", rel: "noopener" }, "Claude"), " (Anthropic) et ",
     h("a", { href: "https://fonts.google.com", target: "_blank", rel: "noopener" }, "Google Fonts"), "."));
-const pageHead = (title, sub, ...actions) => h("div", { class: "page-head" }, h("div", {}, h("h1", { class: "titre-separateur" }, title), sub ? h("p", { class: "muted" }, sub) : null), h("div", { class: "row" }, actions));
+const pageHead = (title, sub, ...actions) => h("div", { class: "page-head" }, h("div", {}, h("h1", { class: "titre-separateur" }, title), h("p", {}, sub)), h("div", { class: "row" }, actions));
+const sectionTitle = (text) => h("h3", { class: "section titre-separateur" }, text);
 const callout = (kind, icon, ...kids) => h("div", { class: "callout " + (kind || ""), role: kind === "bad" ? "alert" : null }, ic(icon), h("div", {}, kids));
 const tabBar = (tabs, current, onPick) => h("div", { class: "tab-bar", role: "tablist" }, tabs.map(([id, label, count]) =>
   h("button", { class: "tab-item" + (id === current ? " active" : ""), role: "tab", "aria-selected": String(id === current), onclick: () => onPick(id) }, label, count ? h("span", { class: "pastille-onglet" }, count) : null)));
@@ -264,23 +297,23 @@ async function viewOverview() {
   const busy = () => { toast(t("sync_started")); setTimeout(render, 1500); };
   BADGES = { catalog: nasMod ? String(nasMod) : "" };
   shell("overview", [
-    pageHead(t("overview"), null,
+    pageHead(t("overview"), t("sub_overview"),
       h("button", { class: "primary", disabled: o.running, onclick: safe(async () => { await api("/run", { method: "POST" }); busy(); }) }, ic("play_arrow", "sm"), t("run_now")),
       h("button", { disabled: o.running, onclick: safe(async () => { await api("/sync", { method: "POST" }); busy(); }) }, ic("sync", "sm"), t("sync")),
       h("button", { class: o.kill_switch ? "" : "danger", onclick: safe(async () => { await api("/kill", { method: "POST", body: { on: !o.kill_switch } }); render(); }) }, ic(o.kill_switch ? "play_circle" : "stop_circle", "sm"), o.kill_switch ? t("kill_off") : t("kill_on"))),
     o.kill_switch ? callout("bad", "emergency_home", t("killed")) : null,
     callout(o.mode === "live" ? "bad" : o.mode === "copy" ? "warn" : "", o.mode === "live" ? "bolt" : o.mode === "copy" ? "content_copy" : "science",
-      h("strong", {}, t("mode") + " " + o.mode.toUpperCase()), " — ", modeText, " ",
+      h("strong", {}, t("mode") + " " + MODE_LABEL[o.mode].toLowerCase()), " — ", modeText, " ",
       o.mode === "live" ? h("span", { class: "badge " + (o.deletions_confirmed ? "b-ok" : "b-archivable") }, o.deletions_confirmed ? t("confirmed") : t("not_confirmed")) : null,
       o.running ? h("div", { class: "muted" }, t("running")) : null),
     h("div", { class: "grid" },
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("inventory_2", "sm"), t("archived_files")), h("div", { class: "val" }, fmtNum(st.files)), (o.states.stored || {}).files ? h("div", { class: "sub" }, fmtNum(o.states.stored.files) + " " + t("s_stored")) : null),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("cloud_done", "sm"), t("freed")), h("div", { class: "val" }, fmtSize(o.freed_bytes)), h("div", { class: "sub" }, "≈ " + o.monthly_saving_usd.toFixed(2).replace(".", ",") + " $ / mois")),
-      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("schedule", "sm"), t("next_run")), h("div", { class: "val" }, o.next_run ? fmtShort(o.next_run) : "—"), h("div", { class: "sub" }, "cron " + o.schedule)),
+      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("schedule", "sm"), t("next_run")), h("div", { class: "val" }, o.next_run ? fmtShort(o.next_run) : "—"), h("div", { class: "sub" }, scheduleLabel(o.schedule))),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("edit_document", "sm"), t("nas_work")), h("div", { class: "val" }, fmtNum(nasMod)),
         h("div", { class: "sub" }, t("nas_work_modified") + (o.nas_edits.missing ? " · " + o.nas_edits.missing + " " + t("nas_work_missing") : "") + " · " + (o.nas_edits.mode === "auto" ? t("nas_mode_auto") + " " + o.nas_edits.settle_minutes + " " + t("nas_minutes") : t("nas_mode_manual"))))),
     o.failed ? h("div", { style: null }, callout("bad", "error", o.failed + " " + t("failed"), " ", h("a", { href: "#/catalog" }, t("catalog")))) : null,
-    h("h3", {}, t("sources")),
+    sectionTitle(t("sources")),
     sitesMap.size ? h("div", { class: "stack" }, [...sitesMap.values()].map((s) => h("div", { class: "card site" },
       h("div", { class: "site-head" }, ic("language", "lg"), h("div", { class: "grow" }, h("h3", {}, s.label), h("div", { class: "url" }, s.url)),
         s.enabled ? null : h("span", { class: "badge b-archivable" }, t("site_paused"))),
@@ -288,27 +321,28 @@ async function viewOverview() {
         const pct = l.quota_total ? Math.min(100, (100 * l.quota_used) / l.quota_total) : 0;
         const bar = h("div", { class: "bar", role: "img", "aria-label": pct.toFixed(1) + " %" }, h("span", {})); bar.firstChild.style.width = Math.max(pct, 0.5) + "%";
         return h("div", { class: "lib", style: null },
-          h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtNum(l.files) + " " + t("files"))),
+          h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtCount(l.files))),
           h("div", {}, h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(o, l.path || "/")), l.quota_total ? [bar, h("div", { class: "muted small" }, fmtSize(l.quota_used) + " / " + fmtSize(l.quota_total))] : null),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.retention))),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived_files)), h("span", { class: "muted" }, " · " + fmtSize(l.archived_bytes))));
       }),
       h("div", { class: "site-head small muted" }, ic("sync", "sm"), l0(s).last_sync ? t("last_sync") + " : " + fmtDateTime(l0(s).last_sync) : t("never_synced"))))) :
       callout("", "info", t("explorer_empty"), " ", h("a", { href: "#/settings" }, t("settings"))),
-    h("h3", {}, t("recent_runs")), runsTable(o.runs),
-    o.jobs.length ? [h("h3", {}, t("jobs")), jobsTable(o.jobs)] : null,
+    sectionTitle(t("recent_runs")), runsTable(o.runs),
+    o.jobs.length ? [sectionTitle(t("jobs")), jobsTable(o.jobs)] : null,
   ]);
 }
+const scheduleLabel = (cron) => { const known = SCHEDULES.find(([v]) => v === cron); return known ? t(known[1]) : "cron " + cron; };
 const l0 = (s) => s.libs.reduce((a, b) => ((a.last_sync || "") >= (b.last_sync || "") ? a : b), s.libs[0]);
-const statusBadge = (s) => h("span", { class: "badge " + ({ ok: "b-ok", done: "b-ok", failed: "b-bad", stopped: "b-archivable", running: "b-archived", queued: "b-active" }[s] || "b-active") }, s);
+const statusBadge = (s) => h("span", { class: "badge " + ({ ok: "b-ok", done: "b-ok", failed: "b-bad", stopped: "b-archivable", running: "b-archived", queued: "b-active" }[s] || "b-active") }, STATUS_LABEL[s] || s);
 function runsTable(runs) {
   if (!runs.length) return h("p", { class: "muted" }, t("none"));
   return tableOf(["#", t("when"), t("mode"), t("status"), t("candidates"), t("archived"), t("skipped"), t("errors")],
-    runs.map((r) => h("tr", {}, h("td", {}, r.id), h("td", {}, fmtDateTime(r.started_at)), h("td", {}, h("span", { class: "mode " + r.mode }, r.mode)), h("td", {}, statusBadge(r.status), r.note ? h("div", { class: "muted small" }, r.note) : null),
+    runs.map((r) => h("tr", {}, h("td", {}, r.id), h("td", {}, fmtDateTime(r.started_at)), h("td", {}, modeBadge(r.mode)), h("td", {}, statusBadge(r.status), r.note ? h("div", { class: "muted small" }, r.note) : null),
       h("td", { class: "num" }, fmtNum(r.candidates)), h("td", { class: "num" }, fmtNum(r.archived)), h("td", { class: "num" }, fmtNum(r.skipped)), h("td", { class: "num" }, fmtNum(r.errors)))), [4, 5, 6, 7]);
 }
 function jobsTable(jobs) {
-  return tableOf(["#", t("action"), t("when"), t("status"), t("result")], jobs.map((j) => h("tr", {}, h("td", {}, j.id), h("td", {}, j.kind), h("td", {}, fmtDateTime(j.created_at)), h("td", {}, statusBadge(j.state)), h("td", { class: "muted" }, j.result || ""))));
+  return tableOf(["#", t("action"), t("when"), t("status"), t("result")], jobs.map((j) => h("tr", {}, h("td", {}, j.id), h("td", {}, JOB_LABEL[j.kind] || j.kind), h("td", {}, fmtDateTime(j.created_at)), h("td", {}, statusBadge(j.state)), h("td", { class: "muted" }, j.result || ""))));
 }
 
 // -------------------------------------------------------------- explorer
@@ -319,22 +353,51 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(
 
 async function viewExplorer() {
   const ov = await api("/overview");
-  if (!ov.libraries.length) { shell("explorer", [pageHead(t("explorer")), callout("", "info", t("explorer_empty"), " ", h("a", { href: "#/settings" }, t("settings")))]); return; }
+  if (!ov.libraries.length) { shell("explorer", [pageHead(t("explorer"), t("sub_overview")), callout("", "info", t("explorer_empty"), " ", h("a", { href: "#/settings" }, t("settings")))]); return; }
   const libId = Number(sessionStorage.getItem("sc_lib")) || ov.libraries[0].id;
   const pick = (id) => { sessionStorage.setItem("sc_lib", id); render(); };
   const cur = ov.libraries.find((l) => l.id === libId) || ov.libraries[0];
-  const treeRoot = h("ul", { class: "tree", role: "tree", "aria-label": t("explorer") });
+  const view = sessionStorage.getItem("sc_view") || "tree";
+  const years = Number(sessionStorage.getItem("sc_years")) || 0;
+  const age = h("select", { id: "age" }, [[0, t("age_rule") + " (" + retFr(cur.retention) + ")"], ...[1, 2, 3, 4, 5].map((n) => [n, retFr(n + "y")])].map(([v, l]) => h("option", { value: String(v) }, l)));
+  age.value = String(years);
+  age.addEventListener("change", () => { sessionStorage.setItem("sc_years", age.value); render(); });
+  const body = h("div", {});
   shell("explorer", [pageHead(t("explorer"), cur.site_label + " › " + cur.name + (cur.path ? "  ·  " + unc(ov, cur.path) : "")),
     ov.libraries.length > 1 ? h("div", { class: "toolbar" }, tabBar(ov.libraries.map((l) => [String(l.id), l.site_label + " / " + l.name]), String(cur.id), pick)) : null,
-    h("div", { class: "tree-card" },
-      h("div", { class: "tree-head", "aria-hidden": "true" }, h("span", {}, t("name")), h("span", {}, t("modified")), h("span", { class: "num" }, t("size")), h("span", {}, t("status")), h("span", {})),
-      treeRoot)]);
+    h("div", { class: "toolbar" }, tabBar([["tree", t("view_tree")], ["old", t("view_old")]], view, (v) => { sessionStorage.setItem("sc_view", v); render(); }),
+      h("div", { class: "age-filter", title: t("age_note") }, ic("history", "sm"), h("label", { for: "age" }, t("older_than")), age)),
+    body]);
+  if (view === "old") { await drawOld(cur.id, years, body); return; }
+  const treeRoot = h("ul", { class: "tree", role: "tree", "aria-label": t("explorer") });
+  body.replaceChildren(h("div", { class: "table-wrap" },
+    h("div", { class: "tree-head", "aria-hidden": "true" }, h("span", {}, t("name")), h("span", {}, t("modified")), h("span", { class: "num" }, t("size")), h("span", {}, t("status")), h("span", {})),
+    treeRoot));
   await loadChildren(cur.id, "", treeRoot);
+}
+// Liste à plat des fichiers archivables (ou plus anciens que l'âge choisi).
+async function drawOld(libId, years, host) {
+  host.replaceChildren(h("p", { class: "muted" }, t("loading")));
+  const d = await api("/old?library_id=" + libId + "&years=" + years);
+  const redraw = () => drawOld(libId, years, host);
+  if (!d.items.length) { host.replaceChildren(h("p", { class: "muted" }, t("old_none"))); return; }
+  const outside = d.total - d.eligible;
+  host.replaceChildren(
+    h("p", { class: "muted" }, fmtNum(d.total) + " " + t("old_of") + " · " + fmtSize(d.bytes)
+      + (outside ? " · " + fmtNum(outside) + " " + t("old_outside") : "") + (d.total > d.items.length ? " · " + t("old_first") : "")),
+    tableOf([t("path"), t("modified"), t("size"), t("status"), ""], d.items.map((it) => {
+      const i = it.path.lastIndexOf("/");
+      const more = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name,
+        onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, redraw); } }, ic("more_horiz"));
+      return h("tr", { oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, redraw); } },
+        h("td", {}, h("div", { class: "pathcell" }, i >= 0 ? h("span", { class: "dir" }, it.path.slice(0, i + 1)) : null, h("strong", {}, it.name))),
+        h("td", {}, fmtDate(it.modified)), h("td", { class: "num" }, fmtSize(it.size)), h("td", {}, badge(it)), h("td", { class: "num" }, more));
+    }), [2]));
 }
 async function loadChildren(libId, path, ul) {
   ul.replaceChildren(h("li", { class: "muted", style: null }, h("div", { class: "node" }, t("loading"))));
   let data;
-  try { data = await api("/tree?library_id=" + libId + "&path=" + encodeURIComponent(path)); } catch (e) { ul.replaceChildren(h("li", { class: "b-bad" }, e.message)); return; }
+  try { data = await api("/tree?library_id=" + libId + "&path=" + encodeURIComponent(path) + "&years=" + (Number(sessionStorage.getItem("sc_years")) || 0)); } catch (e) { ul.replaceChildren(h("li", { class: "b-bad" }, e.message)); return; }
   ul.replaceChildren();
   if (!data.items.length) ul.append(h("li", { class: "muted", role: "none" }, h("div", { class: "node" }, t("folder_empty"))));
   for (const it of data.items) ul.append(treeNode(libId, it));
@@ -342,7 +405,6 @@ async function loadChildren(libId, path, ul) {
 function badge(it) {
   const cls = { active: "b-active", archivable: "b-archivable", pinned: "b-pinned", archived: "b-archived", stub: "b-archived" }[it.status];
   let text = t("s_" + it.status);
-  if (it.status === "archivable" && it.due) text += " " + fmtDate(it.due);
   if (it.status === "active" && it.due && !it.folder) text += " → " + fmtDate(it.due);
   return h("span", { class: "badge " + cls }, text);
 }
@@ -356,23 +418,23 @@ function treeNode(libId, it) {
       const open = li.getAttribute("aria-expanded") === "true";
       li.setAttribute("aria-expanded", String(!open)); arrow.textContent = open ? "chevron_right" : "expand_more";
       childUl.hidden = open; if (!open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl); } }, arrow);
-  const extra = it.folder && it.old_files ? h("span", { class: "muted small" }, " " + it.old_files + " " + (it.old_files > 1 ? t("old_files") : "ancien") + " · " + fmtSize(it.old_bytes)) : null;
+  const extra = it.folder && it.old_files ? h("span", { class: "old-pill" }, it.old_files + " " + (it.old_files > 1 ? t("old_files") : "ancien") + " · " + fmtSize(it.old_bytes)) : null;
+  const reload = () => loadChildren(libId, it.path.split("/").slice(0, -1).join("/"), li.parentElement);
   const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, retFr(it.retention_rule)) : null;
-  const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, li); } }, ic("more_horiz"));
-  const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, li); } },
-    h("span", { class: "name" }, twisty, ic(it.folder ? "folder" : "description", it.folder ? "folder-ic" : ""), h("span", {}, it.name), extra, rule),
+  const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, reload); } }, ic("more_horiz"));
+  const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, reload); } },
+    h("span", { class: "name" }, twisty, ic(it.folder ? "folder" : "description", it.folder ? "folder-ic" : ""), h("span", { class: "label" }, h("span", {}, it.name), extra, rule)),
     h("span", { class: "muted" }, fmtDate(it.modified)), h("span", { class: "num" }, it.folder ? fmtSize(it.bytes) : fmtSize(it.size)),
     h("span", {}, badge(it), it.status === "pinned" && it.pinned_by !== undefined && it.pinned_by !== it.path ? h("span", { class: "muted small" }, " (/" + it.pinned_by + ")") : null),
     menuBtn);
   li.append(row, childUl);
   return li;
 }
-async function openMenu(x, y, libId, it, li) {
+async function openMenu(x, y, libId, it, refresh) {
   closeMenu();
   const rules = await api("/rules");
   const own = (kind) => rules.find((r) => r.library_id === libId && r.path === it.path && r.kind === kind);
   const items = [];
-  const refresh = async () => { const ul = li.parentElement; const parentPath = it.path.split("/").slice(0, -1).join("/"); await loadChildren(libId, parentPath, ul); };
   if (it.status === "archived" && it.catalog_id)
     items.push([t("restore"), "settings_backup_restore", async () => { if (await confirmDialog(t("confirm_restore"))) { await api("/catalog/" + it.catalog_id + "/restore", { method: "POST" }); toast(t("queued")); } }]);
   if (it.folder)
@@ -391,9 +453,11 @@ async function openMenu(x, y, libId, it, li) {
   else if (it.status === "pinned") items.push([t("pinned_by") + " /" + (it.pinned_by || ""), "push_pin", null]);
   else if (it.status !== "archived") items.push([t("pin"), "push_pin", async () => { await api("/rules", { method: "POST", body: { library_id: libId, path: it.path, kind: "never" } }); await refresh(); }]);
   if (it.folder) items.push([t("retention_custom"), "timer", async () => {
-    const v = await promptDialog(t("retention_custom"), t("retention_prompt"), (own("retention") || {}).value || "");
-    if (v) { await api("/rules", { method: "POST", body: { library_id: libId, path: it.path, kind: "retention", value: v } }); await refresh(); } }]);
-  if (own("retention")) items.push([t("delete") + " : " + t("retention"), "timer_off", async () => { await api("/rules/" + own("retention").id, { method: "DELETE" }); await refresh(); }]);
+    const sel = ageSelect({ id: "dlg-age" }, (own("retention") || {}).value || "5y");
+    const r = await openDialog(t("retention_custom"), [h("div", { class: "field" }, h("label", { for: "dlg-age" }, t("retention_prompt")), sel)],
+      { buttons: [{ label: t("cancel"), value: "", icon: "close" }, { label: t("ok"), value: "ok", primary: true, icon: "check" }] });
+    if (r === "ok") { await api("/rules", { method: "POST", body: { library_id: libId, path: it.path, kind: "retention", value: sel.value } }); await refresh(); } }]);
+  if (own("retention")) items.push(["Retirer la rétention personnalisée", "timer_off", async () => { await api("/rules/" + own("retention").id, { method: "DELETE" }); await refresh(); }]);
   if (!it.folder && it.status !== "archived" && it.status !== "pinned")
     items.push([t("archive_now"), "archive", async () => { if (await confirmDialog(t("confirm_archive") + " " + it.name, h("p", { class: "muted" }, SESSION.mode === "dry-run" ? t("dryrun_note") : ""))) {
       const r = await api("/items/archive", { method: "POST", body: { library_id: libId, item_ids: [it.id] } }); toast(r.dry_run ? t("dryrun_note") : t("queued")); } }]);
@@ -407,9 +471,10 @@ async function openMenu(x, y, libId, it, li) {
 
 // --------------------------------------------------------------- catalog
 async function viewCatalog() {
-  const q = h("input", { id: "q", type: "search", placeholder: t("search"), value: sessionStorage.getItem("sc_q") || "", "aria-label": t("search") });
+  const search = searchField({ id: "q", placeholder: t("search"), value: sessionStorage.getItem("sc_q") || "", "aria-label": t("search") });
+  const q = search.input;
   let state = sessionStorage.getItem("sc_cat_state") || "";
-  const tabs = [["", t("all")], ["archived", t("s_archived")], ["nas_modified", t("only_nas_modified")], ["stored", t("s_stored")], ["failed", t("failed")], ["skipped", t("skipped")]];
+  const tabs = [["", t("all")], ["archived", "Archivés"], ["nas_modified", t("only_nas_modified")], ["stored", "Copie seule"], ["failed", "En échec"], ["skipped", t("skipped")]];
   const out = h("div", {});
   const tabsHost = h("div", {});
   let offset = 0;
@@ -434,11 +499,11 @@ async function viewCatalog() {
     const d = await api("/catalog?q=" + encodeURIComponent(q.value) + "&state=" + state + "&offset=" + offset + "&limit=100");
     const prev = h("button", { disabled: offset === 0, "aria-label": "‹", onclick: () => { offset = Math.max(0, offset - 100); load(); } }, ic("chevron_left", "sm"));
     const next = h("button", { disabled: offset + 100 >= d.total, "aria-label": "›", onclick: () => { offset += 100; load(); } }, ic("chevron_right", "sm"));
-    out.replaceChildren(d.items.length ? tableOf([t("path"), t("size"), t("modified"), t("state"), t("archived"), ""], d.items.map(catalogRow), [1]) : h("p", { class: "muted" }, t("none")),
-      h("div", { class: "row spread", style: null }, h("span", { class: "muted small" }, fmtNum(d.total) + " " + t("files")), h("span", { class: "row" }, prev, next)));
+    out.replaceChildren(d.items.length ? tableOf([t("path"), t("size"), t("modified"), t("state"), "Archivé le", ""], d.items.map(catalogRow), [1]) : h("p", { class: "muted" }, t("none")),
+      h("div", { class: "row spread", style: null }, h("span", { class: "muted small" }, fmtCount(d.total)), d.total > 100 ? h("span", { class: "row" }, prev, next) : null));
   });
   q.addEventListener("input", () => { offset = 0; clearTimeout(q._t); q._t = setTimeout(load, 250); });
-  shell("catalog", [pageHead(t("catalog")), h("div", { class: "toolbar" }, tabsHost, h("span", { class: "grow" }), q), out]);
+  shell("catalog", [pageHead(t("catalog"), t("sub_catalog")), h("div", { class: "toolbar" }, tabsHost, search.node), out]);
   drawTabs(); load();
 }
 
@@ -456,8 +521,9 @@ async function viewJournal() {
   draw();
 }
 function drawJournal(host) {
-  const q = h("input", { type: "search", placeholder: t("search"), "aria-label": t("search") });
-  const act = h("select", { "aria-label": t("action") }, [["", t("all_actions")], ["event", t("events")], ["detected", actionLabel("detected")], ["copied", actionLabel("copied")], ["verified", actionLabel("verified")], ["deleted", actionLabel("deleted")], ["stub_created", actionLabel("stub_created")], ["restored", actionLabel("restored")], ["skipped", t("skipped")], ["error", actionLabel("error")]].map(([v, l]) => h("option", { value: v }, l)));
+  const search = searchField({ placeholder: t("search"), "aria-label": t("search") });
+  const q = search.input;
+  const act = h("select", { "aria-label": t("action") }, [["", t("all_actions")], ["event", t("events")], ["detected", actionLabel("detected")], ["copied", actionLabel("copied")], ["verified", actionLabel("verified")], ["deleted", actionLabel("deleted")], ["stub_created", actionLabel("stub_created")], ["restored", actionLabel("restored")], ["no_stub", actionLabel("no_stub")], ["skipped", t("skipped")], ["error", actionLabel("error")]].map(([v, l]) => h("option", { value: v }, l)));
   const out = h("div", {});
   const kind = (a) => (a === "error" || a === "event:login_failed" || a === "nas_missing" ? "b-bad" : a.startsWith("skipped") || a === "nas_modified" ? "b-archivable" : a.startsWith("event:") ? "b-archived" : "b-ok");
   const load = safe(async () => {
@@ -467,7 +533,7 @@ function drawJournal(host) {
       h("td", {}, h("div", { class: "pathcell" }, r.path || ""), r.detail ? h("div", { class: "muted small" }, r.action === "event:run_finished" ? runDetail(r.detail) : r.detail) : null), h("td", { class: "num" }, r.size != null ? fmtSize(r.size) : ""))), [4]) : h("p", { class: "muted" }, t("none")));
   });
   q.addEventListener("input", () => { clearTimeout(q._t); q._t = setTimeout(load, 250); }); act.addEventListener("change", load);
-  host.replaceChildren(h("div", { class: "toolbar" }, q, act, h("span", { class: "grow" }),
+  host.replaceChildren(h("div", { class: "toolbar" }, h("div", { class: "row" }, search.node, act),
     h("button", { onclick: safe(async () => { const v = await api("/journal/verify"); toast(v.message + " (" + fmtNum(v.lines) + ")", !v.ok); }) }, ic("verified_user", "sm"), t("verify"))), out);
   load();
 }
@@ -510,13 +576,13 @@ async function viewPlan() {
   const confirmBtn = h("button", { class: "primary", disabled: !p.deletions_allowed || p.confirmed || p.count === 0, onclick: safe(async () => {
     const pw = await promptDialog(t("plan_confirm"), t("plan_confirm_help"), "", "password");
     if (pw) { await api("/confirm-deletions", { method: "POST", body: { plan_id: p.plan_id, password: pw } }); toast(t("confirmed")); render(); } }) }, ic("lock_open", "sm"), t("plan_confirm"));
-  shell("plan", [pageHead(t("plan_title"), null, confirmBtn, p.confirmed ? h("button", { onclick: safe(async () => { await api("/revoke-deletions", { method: "POST" }); render(); }) }, ic("lock", "sm"), t("revoke")) : null),
+  shell("plan", [pageHead(t("plan_title"), t("sub_plan"), confirmBtn, p.confirmed ? h("button", { onclick: safe(async () => { await api("/revoke-deletions", { method: "POST" }); render(); }) }, ic("lock", "sm"), t("revoke")) : null),
+    !p.deletions_allowed ? callout("warn", "lock", t("deletions_blocked")) : null,
     h("div", { class: "grid" },
-      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, t("plan_count")), h("div", { class: "val" }, fmtNum(p.count)), h("div", { class: "sub" }, p.human)),
-      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "ID"), h("div", { class: "val mono" }, p.plan_id.slice(0, 10)), h("div", { class: "sub" }, p.confirmed ? t("confirmed") : t("not_confirmed")))),
-    !p.deletions_allowed ? h("div", { class: "stack" }, callout("warn", "lock", t("deletions_blocked"))) : null,
-    Object.keys(p.skipped).length ? [h("h3", {}, t("plan_skipped")), h("div", { class: "row" }, Object.entries(p.skipped).map(([k, v]) => h("span", { class: "card kpi", style: null }, h("span", { class: "muted" }, skipLabel(k) + " "), h("strong", {}, v))))] : null,
-    h("h3", {}, t("plan_title")), rows]);
+      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "Fichiers à archiver"), h("div", { class: "val" }, fmtNum(p.count)), h("div", { class: "sub" }, p.human)),
+      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "Référence du plan"), h("div", { class: "val mono" }, p.plan_id.slice(0, 10)), h("div", { class: "sub" }, p.confirmed ? t("confirmed") : t("not_confirmed")))),
+    Object.keys(p.skipped).length ? [sectionTitle(t("plan_skipped")), tableOf([t("status"), t("files")], Object.entries(p.skipped).map(([k, v]) => h("tr", {}, h("td", {}, skipLabel(k)), h("td", { class: "num" }, fmtNum(v)))), [1])] : null,
+    sectionTitle("Fichiers concernés"), rows]);
 }
 
 // -------------------------------------------------------------- settings
@@ -547,13 +613,13 @@ function settingsSources(S, host) {
       h("button", { class: "icon danger", disabled: !S.editable, title: t("remove"), "aria-label": t("remove") + " " + s.name, onclick: safe(async () => {
         if (await confirmDialog(t("confirm_remove_site"), h("p", { class: "muted" }, s.name), t("remove"))) { await api("/settings/sites?url=" + encodeURIComponent(s.url), { method: "DELETE" }); toast(t("saved")); render(); } }) }, ic("delete"))),
     s.libraries.map((l) => h("div", { class: "lib" },
-      h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtNum(l.files) + " " + t("files") : t("never_synced"))),
+      h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtCount(l.files) : t("never_synced"))),
       h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(S, l.path)),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.effective_retention))),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived || 0))))))))
     : callout("", "info", t("explorer_empty")));
 }
-const siteBody = (s, over = {}) => ({ url: s.url, label: s.label || null, enabled: s.enabled, folder: s.folder, retention: s.retention,
+const siteBody = (s, over = {}) => ({ url: s.url, label: s.label || null, enabled: s.enabled, folder: s.folder, retention: s.retention, shortcuts: s.shortcuts,
   libraries: s.libraries.map((l) => ({ name: l.name, retention: l.retention, exclude: l.exclude || [], folder: l.folder })), ...over });
 
 async function siteDialog(S, existing) {
@@ -581,14 +647,17 @@ async function siteDialog(S, existing) {
     const folderName = h("input", { id: "sfn", autocomplete: "off", placeholder: "…", value: cur && cur.folder ? cur.folder : "" });
     if (cur) folderMode.value = cur.folder ? "sub" : "auto";
     const subField = h("div", { class: "field" }, h("label", { for: "sfn" }, t("nas_sub_name")), folderName);
-    const siteRet = h("input", { id: "sr", value: (cur && cur.retention) || "", placeholder: t("retention_inherit"), autocomplete: "off" });
+    const inherited = t("inherit") + " (" + retFr(S.defaults.retention) + ")";
+    const siteRet = ageSelect({ id: "sr" }, (cur && cur.retention) || "", inherited);
+    const siteShort = h("select", { id: "ss" }, [["", t("inherit") + " (" + (S.defaults.shortcuts ? t("yes") : t("no")) + ")"], ["yes", t("yes")], ["no", t("no")]].map(([v, l]) => h("option", { value: v }, l)));
+    siteShort.value = !cur || cur.shortcuts === null || cur.shortcuts === undefined ? "" : cur.shortcuts ? "yes" : "no";
     const libRows = libNames.map((n) => {
       const h0 = have[n];
       const on = h("input", { type: "checkbox", checked: cur ? !!h0 : libNames.length === 1, "aria-label": n });
-      const ret = h("input", { value: (h0 && h0.retention) || "", placeholder: t("retention_inherit"), autocomplete: "off", "aria-label": t("retention") + " " + n });
+      const ret = ageSelect({ "aria-label": t("retention") + " " + n }, (h0 && h0.retention) || "", t("retention_inherit"));
       const fol = h("input", { value: (h0 && h0.folder) || "", autocomplete: "off", "aria-label": t("lib_folder") + " " + n });
       const exc = h("textarea", { rows: "2", "aria-label": t("exclusions") + " " + n }, (h0 && h0.exclude ? h0.exclude : []).join("\n"));
-      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field", style: null }, h("label", {}, t("exclusions")), exc));
+      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field" }, h("label", {}, t("exclusions")), exc));
       opts.hidden = !on.checked;
       on.addEventListener("change", () => { opts.hidden = !on.checked; refreshPreview(); });
       return { n, on, ret, fol, exc, node: h("div", { class: "libpick" }, h("div", { class: "row" }, h("label", { class: "check" }, on, ic("folder_open", "sm"), h("strong", {}, n))), opts) };
@@ -596,8 +665,9 @@ async function siteDialog(S, existing) {
     const previewBox = h("div", { class: "preview" });
     const collect = () => ({
       url: state.found ? state.found.url : existing.url, label: label.value.trim() || null, enabled: existing ? existing.enabled : true,
-      folder: folderMode.value === "auto" ? null : folderName.value.trim() || null, retention: siteRet.value.trim() || null,
-      libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value.trim() || null, folder: r.fol.value.trim() || null, exclude: r.exc.value.split("\n").map((x) => x.trim()).filter(Boolean) })),
+      folder: folderMode.value === "auto" ? null : folderName.value.trim() || null, retention: siteRet.value || null,
+      shortcuts: siteShort.value === "" ? null : siteShort.value === "yes",
+      libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value || null, folder: r.fol.value.trim() || null, exclude: r.exc.value.split("\n").map((x) => x.trim()).filter(Boolean) })),
     });
     let timer = null;
     const refreshPreview = () => {
@@ -618,7 +688,8 @@ async function siteDialog(S, existing) {
       h("div", { class: "field" }, h("label", { for: "sl" }, t("site_label")), label, h("div", { class: "hint" }, (f ? f.url : existing.url))),
       h("h3", {}, t("pick_libs")), ...libRows.map((r) => r.node),
       h("h3", {}, t("nas_folder")), h("div", { class: "field" }, folderMode), subField,
-      h("div", { class: "field" }, h("label", { for: "sr" }, t("site_retention")), siteRet, h("div", { class: "hint" }, t("retention_hint"))), previewBox);
+      h("div", { class: "field" }, h("label", { for: "sr" }, t("site_retention")), siteRet, h("div", { class: "hint" }, t("retention_hint"))),
+      h("div", { class: "field" }, h("label", { for: "ss" }, t("site_shortcuts")), siteShort, h("div", { class: "hint" }, t("shortcuts_hint"))), previewBox);
     refreshPreview();
     setButtons([{ label: t("cancel"), value: "", icon: "close" }, { label: t("save"), id: "save-site", primary: true, icon: "check", onclick: async () => {
       const b = collect();
@@ -642,7 +713,8 @@ async function siteDialog(S, existing) {
   void doneFn;
 }
 function settingsGeneral(S, host) {
-  const ret = h("input", { id: "gr", value: S.defaults.retention, autocomplete: "off", disabled: !S.editable });
+  const ret = ageSelect({ id: "gr", disabled: !S.editable }, S.defaults.retention);
+  const short = h("input", { type: "checkbox", id: "gsh", checked: S.defaults.shortcuts, disabled: !S.editable });
   const sched = h("select", { id: "gs", disabled: !S.editable }, [...SCHEDULES.map(([v, k]) => h("option", { value: v }, t(k) + " (" + v + ")")), h("option", { value: "custom" }, t("custom"))]);
   const cron = h("input", { id: "gc", value: S.defaults.schedule, autocomplete: "off", class: "mono", disabled: !S.editable });
   sched.value = SCHEDULES.some(([v]) => v === S.defaults.schedule) ? S.defaults.schedule : "custom";
@@ -655,20 +727,22 @@ function settingsGeneral(S, host) {
   const scan = h("input", { id: "gsc", type: "number", min: "1", value: S.nas_edits.scan_minutes, disabled: !S.editable });
   const uncIn = h("input", { id: "gu", value: S.unc_prefix, autocomplete: "off", class: "mono", placeholder: "\\\\NAS\\archives", disabled: !S.editable });
   const save = safe(async () => {
-    await api("/settings/general", { method: "PUT", body: { retention: ret.value.trim(), schedule: sched.value === "custom" ? cron.value.trim() : sched.value, nas_mode: nasMode.value, settle_minutes: Number(settle.value), scan_minutes: Number(scan.value), unc_prefix: uncIn.value.trim() } });
+    await api("/settings/general", { method: "PUT", body: { retention: ret.value, shortcuts: short.checked, schedule: sched.value === "custom" ? cron.value.trim() : sched.value, nas_mode: nasMode.value, settle_minutes: Number(settle.value), scan_minutes: Number(scan.value), unc_prefix: uncIn.value.trim() } });
     toast(t("saved")); render();
   });
   host.replaceChildren(h("div", { class: "grid wide" },
-    h("div", { class: "card card-accent" }, h("h3", {}, ic("timer", "sm"), " " + t("default_retention") + " / " + t("schedule")),
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("timer", "sm"), t("default_retention") + " / " + t("schedule")),
       h("div", { class: "field" }, h("label", { for: "gr" }, t("default_retention")), ret, h("div", { class: "hint" }, t("retention_hint"))),
       h("div", { class: "field" }, h("label", { for: "gs" }, t("schedule")), sched), cronField),
-    h("div", { class: "card card-accent" }, h("h3", {}, ic("edit_document", "sm"), " " + t("nas_edits_title")), h("p", { class: "muted small" }, t("nas_edits_help")),
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("edit_document", "sm"), t("nas_edits_title")), h("p", { class: "muted small" }, t("nas_edits_help")),
       h("div", { class: "field" }, nasMode), h("div", { class: "field-row" }, h("div", { class: "field" }, h("label", { for: "gse" }, t("settle")), settle), h("div", { class: "field" }, h("label", { for: "gsc" }, t("scan")), scan))),
-    h("div", { class: "card card-accent" }, h("h3", {}, ic("link", "sm"), " " + t("shortcuts_title")), h("div", { class: "field" }, h("label", { for: "gu" }, t("unc_prefix")), uncIn, h("div", { class: "hint" }, t("unc_hint"))))),
-    S.editable ? h("p", {}, h("button", { class: "primary", id: "save-general", onclick: save }, ic("check", "sm"), t("save"))) : null);
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("link", "sm"), t("shortcuts_title")),
+      h("div", { class: "field" }, h("div", { class: "switch-line" }, h("label", { class: "switch" }, short, h("span", {})), h("b", {}, t("shortcuts_label"))), h("div", { class: "hint" }, t("shortcuts_hint"))),
+      h("div", { class: "field" }, h("label", { for: "gu" }, t("unc_prefix")), uncIn, h("div", { class: "hint" }, t("unc_hint"))))),
+    S.editable ? h("p", { class: "after-grid" }, h("button", { class: "primary", id: "save-general", onclick: save }, ic("check", "sm"), t("save"))) : null);
 }
 function settingsSecurity(S, host) {
-  const modeLbl = h("span", { class: "mode " + S.mode }, S.mode.toUpperCase());
+  const modeLbl = modeBadge(S.mode);
   host.replaceChildren(callout("", "lock", t("readonly_cfg")),
     h("div", { class: "card card-accent" }, h("dl", { class: "facts" },
       h("dt", {}, t("cfg_mode")), h("dd", {}, modeLbl),

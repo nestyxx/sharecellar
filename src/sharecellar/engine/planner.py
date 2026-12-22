@@ -115,8 +115,14 @@ def iter_candidates(
     now: datetime | None = None,
     tally: PlanResult | None = None,
     include_pinned: bool = False,
+    older_than: Retention | None = None,
+    under: str = "",
 ) -> Iterator[Candidate]:
-    """Yield files old enough to archive. Exclusion reasons are counted into ``tally``."""
+    """Yield files old enough to archive. Exclusion reasons are counted into ``tally``.
+
+    ``older_than`` replaces every retention rule by one age: a read-only view for the explorer,
+    never used by a run. ``under`` limits the walk to one folder.
+    """
     now = now or utcnow()
     rules = RuleSet.load(db, lib.id)
     globs = GlobSet(lib.lib_cfg.exclude)
@@ -150,11 +156,11 @@ def iter_candidates(
             tally.skipped[reason] += 1
             tally.skipped_bytes[reason] += size
 
-    rows = db.query(
-        "SELECT * FROM items WHERE library_id=? AND is_folder=0 AND is_root=0 "
-        "ORDER BY modified ASC, item_id ASC",
-        (lib.id,),
-    )
+    where, params = "library_id=? AND is_folder=0 AND is_root=0", [lib.id]
+    if under:
+        where += " AND path>=? AND path<?"
+        params += [under + "/", under + "0"]
+    rows = db.query(f"SELECT * FROM items WHERE {where} ORDER BY modified ASC, item_id ASC", params)
     for r in rows:
         size, path = int(r["size"] or 0), r["path"]
         if r["item_id"] in already:
@@ -167,10 +173,11 @@ def iter_candidates(
             skip("no_modified_date", size)
             continue
         retention, rule_txt = effective_retention(cfg, lib, rules, path)
-        if modified >= retention.cutoff(now):
+        limit = (older_than or retention).cutoff(now)
+        if modified >= limit:
             continue  # simply too recent: not worth reporting
         ra = restored_ids.get(r["item_id"]) or restored.get(path)
-        if ra is not None and ra >= retention.cutoff(now):
+        if ra is not None and ra >= limit:
             continue  # restored on purpose: the retention clock restarts at the restore date
         pin = rules.pinned_by(path)
         if pin and not include_pinned:

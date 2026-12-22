@@ -220,8 +220,8 @@ def folder_name(text: str) -> str:
 
 
 def human_size(n: float) -> str:
-    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
-        if abs(n) < 1024 or unit == "TiB":
-            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+    for unit in ("o", "Ko", "Mo", "Go", "To"):
+        if abs(n) < 1024 or unit == "To":
+            return f"{n:.0f} {unit}" if unit == "o" else f"{n:.1f} {unit}".replace(".", ",")
         n /= 1024
-    return f"{n:.1f} TiB"
+    return f"{n:.1f} To".replace(".", ",")

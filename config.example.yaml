@@ -47,6 +47,7 @@ limits:
   request_timeout_s: 120
 
 stub:
+  enabled: true                      # false : rien n'est laissé dans SharePoint (réglable aussi dans Paramètres)
   type: url                          # url | txt
   suffix: " (archivé).url"
 
@@ -60,6 +61,7 @@ web:
 sites:
   - url: https://CONTOSO.sharepoint.com/sites/Compta
     label: Comptabilité              # nom affiché (facultatif)
+    # shortcuts: false               # raccourci pour ce site (par défaut : stub.enabled)
     retention: 3y                    # rétention par défaut du site (facultatif)
     # enabled: false                 # met ce site en pause (ni synchronisé, ni archivé)
     # folder: Comptabilite           # nom du dossier du site sur le NAS (par défaut : « Compta », la fin de l'adresse)

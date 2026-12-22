@@ -25,7 +25,7 @@ from .util import human_size, iso, parse_iso, utcnow
 
 ACTIONS = {
     "detected", "copied", "verified", "deleted", "stub_created", "restored", "error",
-    "nas_modified", "nas_missing",
+    "nas_modified", "nas_missing", "no_stub",
 }  # fmt: skip
 # "skipped:<reason>" and "event:<name>" (runs, rules, logins, emergency stop...) are also valid.
 
@@ -39,6 +39,7 @@ LABELS: dict[str, dict[str, str]] = {
         "verified": "Vérifié",
         "deleted": "Supprimé de SharePoint",
         "stub_created": "Raccourci créé",
+        "no_stub": "Archivé sans raccourci",
         "restored": "Remis dans SharePoint",
         "error": "ERREUR",
         "nas_modified": "Modifié sur le NAS",

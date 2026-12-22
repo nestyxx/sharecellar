@@ -96,6 +96,8 @@ class LimitsConfig(_Base):
 
 
 class StubConfig(_Base):
+    # false: nothing is left in SharePoint; archived files are found on the NAS or in the web UI.
+    enabled: bool = True
     type: Literal["url", "txt"] = "url"
     suffix: str = " (archivé).url"
 
@@ -160,6 +162,7 @@ class SiteConfig(_Base):
     # Folder of this site on the NAS (under destination.root). Always a folder of its own: by default
     # the last part of the site address (/sites/Compta -> "Compta"). An empty value means default.
     folder: str | None = None
+    shortcuts: bool | None = None  # leave a shortcut in SharePoint (default: stub.enabled)
 
     @field_validator("folder")
     @classmethod
@@ -291,6 +294,9 @@ class AppConfig(_Base):
         """``copy`` = pilot mode: copy + verify to the NAS, never touch SharePoint."""
         return self.effective_mode in {"copy", "live"}
 
+    def shortcuts_for(self, site: SiteConfig) -> bool:
+        return self.stub.enabled if site.shortcuts is None else site.shortcuts
+
     def retention_for(self, site: SiteConfig, library: LibraryConfig) -> Retention:
         return Retention.parse(library.retention or site.retention or self.defaults.retention)
 
@@ -333,6 +339,7 @@ MANAGED_KEYS: dict[str, set[str] | None] = {
     "defaults": {"retention", "schedule"},
     "nas_edits": {"mode", "settle_minutes", "scan_minutes"},
     "destination": {"unc_prefix"},
+    "stub": {"enabled"},
 }
 
 

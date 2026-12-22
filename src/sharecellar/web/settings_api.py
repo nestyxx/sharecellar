@@ -37,6 +37,7 @@ class SiteBody(BaseModel):
     enabled: bool = True
     folder: str | None = Field(default=None, max_length=300)
     retention: str | None = None
+    shortcuts: bool | None = None
     libraries: list[LibraryBody] = Field(min_length=1, max_length=50)
 
 
@@ -47,6 +48,7 @@ class GeneralBody(BaseModel):
     nas_mode: str | None = Field(default=None, pattern="^(manual|auto)$")
     settle_minutes: int | None = Field(default=None, ge=1, le=10080)
     scan_minutes: int | None = Field(default=None, ge=1, le=1440)
+    shortcuts: bool | None = None
 
 
 class DiscoverBody(BaseModel):
@@ -113,7 +115,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
                 })  # fmt: skip
             sites.append({
                 "url": s.url, "label": s.label, "enabled": s.enabled, "folder": s.folder,
-                "retention": s.retention, "name": s.label or s.url.rstrip("/").rsplit("/", 1)[-1],
+                "retention": s.retention, "shortcuts": s.shortcuts, "name": s.label or s.url.rstrip("/").rsplit("/", 1)[-1],
                 "libraries": libs,
             })  # fmt: skip
         raw = {}
@@ -127,7 +129,8 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
             "mode": cfg.effective_mode, "archive_root": cfg.destination.root,
             "unc_prefix": cfg.destination.unc_prefix, "sidecars": cfg.destination.sidecars,
             "logs_dir": str(svc.audit.dir), "tenant_host": _tenant_host(cfg.sites, raw),
-            "defaults": {"retention": cfg.defaults.retention, "schedule": cfg.defaults.schedule},
+            "defaults": {"retention": cfg.defaults.retention, "schedule": cfg.defaults.schedule,
+                         "shortcuts": cfg.stub.enabled},
             "nas_edits": cfg.nas_edits.model_dump(),
             "safety": {"allow_deletions": cfg.safety.allow_deletions, "deletion_method": cfg.safety.deletion_method},
             "sites": sites,
@@ -238,6 +241,8 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
             changes["nas_edits"] = nas
         if body.unc_prefix is not None:
             changes["destination"] = {"unc_prefix": body.unc_prefix.strip()}
+        if body.shortcuts is not None:
+            changes["stub"] = {"enabled": body.shortcuts}
         if not changes:
             raise HTTPException(422, "rien à modifier")
         save(changes, user["u"])

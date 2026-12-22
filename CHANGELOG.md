@@ -4,7 +4,20 @@ Toutes les modifications notables sont consignées ici. Format inspiré de Keep 
 
 ## [Non publié]
 
+## [0.5.0] - 2026-12-22
+
+### Ajouté
+- **Raccourci facultatif** : on peut choisir de ne rien laisser dans SharePoint à la place d'un fichier archivé, pour tout le monde (Paramètres → Général, ou `stub.enabled: false`) ou site par site (`sites[].shortcuts`). Le fichier se retrouve alors sur le NAS ou dans le Catalogue, d'où on le restaure. Les raccourcis déjà posés restent.
+- **Explorateur** : vue « Archivables » (liste à plat des fichiers qui peuvent partir, du plus ancien au plus récent) et liste « Anciens depuis plus de » (réglage en place, ou 1 à 5 ans pour voir ce que donnerait une autre durée ; aucune règle n'est modifiée).
+
+### Modifié
+- **Interface alignée sur WebGest** : même hauteur pour les boutons, champs et listes, listes déroulantes de même style, titres, tableaux, menu repliable et compte en bas de menu.
+- **Le thème sombre est retiré.**
+- Les durées de rétention se choisissent partout dans la même liste ; les tailles s'affichent en o, Ko, Mo, Go.
+
 ### Corrigé
+- Le nombre de fichiers anciens d'un dossier ignorait ses règles de rétention, les dossiers épinglés et les exclusions.
+- Affichage sur téléphone : arborescence, cartes des sites et tableaux débordaient.
 - `sharecellar status` affichait « UTC » à côté d'une heure locale.
 
 ## [0.4.0] - 2026-12-22

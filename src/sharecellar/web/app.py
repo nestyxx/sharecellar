@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -228,7 +228,8 @@ def create_app(svc: Service) -> FastAPI:
 
     # ------------------------------------------------------------------- tree
     @app.get("/api/tree")
-    def tree(library_id: int, path: str = "", _: dict = Depends(session)) -> dict[str, Any]:
+    def tree(library_id: int, path: str = "", years: int = Query(0, ge=0, le=50),
+             _: dict = Depends(session)) -> dict[str, Any]:  # fmt: skip
         lib_row = svc.db.one("SELECT * FROM libraries WHERE id=?", (library_id,))
         if not lib_row:
             raise HTTPException(404, "bibliothèque inconnue")
@@ -242,8 +243,17 @@ def create_app(svc: Service) -> FastAPI:
             raise HTTPException(404, "dossier introuvable (l'inventaire est-il synchronisé ?)")
         rules = planner.RuleSet.load(svc.db, library_id)
         now = utcnow()
-        retention, _rt = planner.effective_retention(cfg, lib, rules, path)
-        cutoff = iso(retention.cutoff(now))
+        # "Old" per child folder = what a run would take there (rules, pins, exclusions), so the
+        # badges always agree with the plan and with the archivable view.
+        prefix = path + "/" if path else ""
+        age = Retention(years=years) if years else None
+        old: dict[str, list[int]] = {}
+        for c in planner.iter_candidates(cfg, svc.db, lib, now=now, older_than=age, under=path):
+            head, sep, _rest = c.path[len(prefix) :].partition("/")
+            if sep:
+                tally = old.setdefault(prefix + head, [0, 0])
+                tally[0] += 1
+                tally[1] += c.size
         out = []
         for r in svc.db.query(
             "SELECT * FROM items WHERE library_id=? AND parent_id=? AND is_root=0 "
@@ -256,20 +266,58 @@ def create_app(svc: Service) -> FastAPI:
                      "web_url": r["web_url"], **st}  # fmt: skip
             if r["is_folder"]:
                 lo, hi = r["path"] + "/", r["path"] + "0"
-                agg = svc.db.one(
-                    "SELECT count(*) n, coalesce(sum(size),0) b FROM items WHERE library_id=? "
-                    "AND is_folder=0 AND path>=? AND path<? AND modified<? AND is_stub=0",
-                    (library_id, lo, hi, cutoff),
-                )
+                old_files, old_bytes = old.get(r["path"], (0, 0))
                 tot = svc.db.one(
                     "SELECT count(*) n, coalesce(sum(size),0) b FROM items WHERE library_id=? "
                     "AND is_folder=0 AND path>=? AND path<?", (library_id, lo, hi))  # fmt: skip
-                entry.update(old_files=agg["n"], old_bytes=agg["b"], files=tot["n"], bytes=tot["b"])
+                entry.update(
+                    old_files=old_files, old_bytes=old_bytes, files=tot["n"], bytes=tot["b"]
+                )
                 over = rules.retention.get(r["path"])
                 if over:
                     entry["retention_rule"] = over
             out.append(entry)
+        # Archived without a shortcut: SharePoint has nothing left, the catalogue still knows it.
+        like = (
+            path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/" if path else ""
+        )
+        for c in svc.db.query(
+            "SELECT id, item_id, orig_path, name, size, modified FROM catalog "
+            "WHERE library_id=? AND state='archived' AND stub_item_id IS NULL "
+            "AND orig_path LIKE ? ESCAPE '\\' AND orig_path NOT LIKE ? ESCAPE '\\' "
+            "ORDER BY name COLLATE NOCASE LIMIT 2000",
+            (library_id, like + "%", like + "%/%"),
+        ):
+            out.append({"id": c["item_id"], "name": c["name"], "path": c["orig_path"], "folder": False,
+                        "size": c["size"], "modified": c["modified"], "web_url": None,
+                        "status": "archived", "catalog_id": c["id"]})  # fmt: skip
         return {"path": path, "items": out, "pinned_by": rules.pinned_by(path)}
+
+    @app.get("/api/old")
+    def old_files(library_id: int, years: int = Query(0, ge=0, le=50),
+                  _: dict = Depends(session)) -> dict[str, Any]:  # fmt: skip
+        """Flat list of the files that could be archived. ``years`` = 0 applies the configured
+        rules; another value only changes what is *shown* (no rule is modified)."""
+        lib_row = svc.db.one("SELECT * FROM libraries WHERE id=?", (library_id,))
+        if not lib_row:
+            raise HTTPException(404, "bibliothèque inconnue")
+        lib = svc._lib_from_db(lib_row)
+        now = utcnow()
+        eligible = {c.item_id: c for c in planner.iter_candidates(cfg, svc.db, lib, now=now)}
+        shown = list(eligible.values())
+        if years:
+            shown = list(planner.iter_candidates(cfg, svc.db, lib, now=now,
+                                                 older_than=Retention(years=years)))  # fmt: skip
+        rules = planner.RuleSet.load(svc.db, library_id)
+        items = []
+        for c in shown[:500]:  # oldest first
+            row = svc.db.one("SELECT * FROM items WHERE library_id=? AND item_id=?", (library_id, c.item_id))  # fmt: skip
+            st = planner.item_status(cfg, svc.db, lib, rules, row, now)
+            items.append({"id": c.item_id, "name": c.name, "path": c.path, "folder": False,
+                          "size": c.size, "modified": c.modified, "web_url": row["web_url"], **st,
+                          "status": "archivable" if c.item_id in eligible else "active"})  # fmt: skip
+        return {"total": len(shown), "bytes": sum(c.size for c in shown),
+                "eligible": sum(1 for c in shown if c.item_id in eligible), "items": items}  # fmt: skip
 
     # ------------------------------------------------------------------ rules
     @app.get("/api/rules")

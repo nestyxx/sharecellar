@@ -245,9 +245,12 @@ class Archiver:
                         return  # copy mode / unconfirmed: the verified copy is kept, no delete
                     self._step_delete(cid, lib)
                 elif state == "deleted":
-                    if getattr(self.graph, "read_only", True):
+                    if not self.cfg.shortcuts_for(lib.site_cfg):
+                        self._step_no_stub(cid, lib)
+                    elif getattr(self.graph, "read_only", True):
                         return  # the shortcut waits until SharePoint is writable again
-                    self._step_stub(cid, lib)
+                    else:
+                        self._step_stub(cid, lib)
                 else:
                     break
             r = self._row(cid)
@@ -531,7 +534,7 @@ class Archiver:
         self.db.execute("DELETE FROM items WHERE drive_id=? AND item_id=?", (lib.drive_id, row["item_id"]))  # fmt: skip
         self._set(cid, state="deleted")
         self._audit("deleted", lib, row["orig_path"], row["item_id"], row["size"], row["quickxor"],
-                    row["modified"], row["rule"], detail=f"method={self.cfg.safety.deletion_method}",
+                    row["modified"], row["rule"], detail="définitive" if self.cfg.safety.deletion_method == "permanent" else "vers la corbeille SharePoint",
                     t0=t0)  # fmt: skip
 
     def _recheck_rules_before_delete(self, row: Any, lib: Library, n: dict[str, Any]) -> None:
@@ -568,7 +571,14 @@ class Archiver:
             "modified_during_archive", "fichier modifié après la copie ; copie SharePoint conservée"
         )
 
-    # ---- step 5: shortcut -----------------------------------------------------------
+    # ---- step 5: shortcut (optional) ------------------------------------------------
+    def _step_no_stub(self, cid: int, lib: Library) -> None:
+        """Shortcuts are turned off: the file is archived, SharePoint keeps nothing in its place."""
+        row = self._row(cid)
+        self._set(cid, state="archived", stub_item_id=None, stub_name=None, archived_at=iso(utcnow()))  # fmt: skip
+        self._audit("no_stub", lib, row["orig_path"], row["item_id"], row["size"],
+                    row["quickxor"], row["modified"], row["rule"])  # fmt: skip
+
     def _step_stub(self, cid: int, lib: Library) -> None:
         row = self._row(cid)
         t0 = time.monotonic()

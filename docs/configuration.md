@@ -26,6 +26,7 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 | `safety.kill_switch_file` | `/data/STOP` | Si ce fichier existe, les passages s'arrêtent à l'étape suivante |
 | `safety.error_rate_threshold` / `_min_samples` | 0.2 / 10 | Interrompt un passage quand erreurs/traités dépasse le seuil |
 | `limits.*` | 16 Mo, 6, 120 s | Taille d'un morceau de téléchargement, nouvelles tentatives sur 429/5xx, délai d'une requête |
+| `stub.enabled` | `true` | `false` : aucun raccourci n'est laissé dans SharePoint ; les fichiers se retrouvent sur le NAS ou dans le catalogue (réglable aussi dans l'interface) |
 | `stub.type` / `stub.suffix` | `url` / ` (archivé).url` | Format du raccourci et suffixe du nom (`txt` écrit un pointeur en texte brut) |
 | `web.*` | port 8080, `fr` | Interface. `allowed_networks` : plages privées uniquement par défaut. |
 | `sites[].url` | — | `https://<tenant>.sharepoint.com/sites/<nom>` |
@@ -33,6 +34,7 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 | `sites[].enabled` | `true` | `false` met le site en pause : ni synchronisé ni archivé |
 | `sites[].folder` | fin de l'adresse du site | Nom du dossier du site sur le NAS (`/sites/Compta` → `Compta`). Chaque site a toujours son propre dossier ; à choisir avant le premier archivage |
 | `sites[].retention` | — | Défaut du site |
+| `sites[].shortcuts` | `stub.enabled` | Raccourci pour ce site : `true` ou `false` |
 | `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `folder` (sous-dossier du site ; par défaut aucun pour « Documents », le nom de la bibliothèque pour les autres) |
 
 Priorité de la rétention : **règle de dossier (interface) > bibliothèque > site > défaut**.

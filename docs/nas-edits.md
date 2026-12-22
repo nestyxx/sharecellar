@@ -1,7 +1,7 @@
 # Travailler sur les fichiers archivés (sur le NAS)
 
 SharePoint sert au travail d'aujourd'hui ; le NAS garde ce que personne n'a touché depuis des années. Il arrive pourtant qu'il faille ouvrir un vieux fichier et le
-modifier. Le raccourci (`nom (archivé).url`) ouvre le fichier **sur le NAS**, par le réseau local ou le VPN, et il peut y être modifié. ShareCellar en tient compte au lieu de s'y opposer.
+modifier. Le raccourci (`nom (archivé).url`, s'il est activé) ouvre le fichier **sur le NAS**, par le réseau local ou le VPN, et il peut y être modifié. ShareCellar en tient compte au lieu de s'y opposer.
 
 ## Ce que fait ShareCellar
 
