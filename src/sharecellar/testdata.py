@@ -218,7 +218,9 @@ def generate(
 ) -> int:
     """Upload ``specs`` under ROOT_FOLDER. Requires a writable client."""
     if getattr(graph, "read_only", True):
-        raise PermissionError("testdata needs a writable client (write role on the test site)")
+        raise PermissionError(
+            "testdata demande un client en écriture (rôle « write » sur le site de test)"
+        )
     root_item = (graph.get_item(drive_id, "root") or {})["id"]
     folders: dict[str, str] = {}
 
@@ -251,7 +253,7 @@ def generate(
                 try:
                     checkout(drive_id, item["id"])
                 except GraphError as exc:
-                    progress(f"could not check out {spec.path}: {exc}")
+                    progress(f"extraction impossible de {spec.path} : {exc}")
             done += 1
             progress(f"uploaded {spec.path} ({spec.size} B, {spec.age_years} years old)")
     return done

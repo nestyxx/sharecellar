@@ -47,8 +47,8 @@ def build_stub(
         )
     else:
         text = (
-            "This file was archived by ShareCellar.\r\n"
-            f"Location on the NAS: {unc}\r\n"
-            f"Reference: {catalog_id} / {item_id}\r\n"
+            "Ce fichier a été archivé par ShareCellar.\r\n"
+            f"Emplacement sur le NAS : {unc}\r\n"
+            f"Référence : {catalog_id} / {item_id}\r\n"
         )
     return text.encode("utf-8")

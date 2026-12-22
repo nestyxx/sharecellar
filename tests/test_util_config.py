@@ -143,7 +143,7 @@ def test_certificate_auth_builds_credential_without_network(tmp_path):
     tp = TokenProvider(AppConfig.model_validate(data))
     assert len(tp._credential["thumbprint"]) == 40
     data["auth"]["cert_path"] = str(tmp_path / "missing.pem")
-    with pytest.raises(ConfigError, match="file not found"):
+    with pytest.raises(ConfigError, match="fichier introuvable"):
         TokenProvider(AppConfig.model_validate(data))
 
 

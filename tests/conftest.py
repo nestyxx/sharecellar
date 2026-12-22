@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import pytest
 from sharecellar.auditlog import AuditLog
 from sharecellar.config import AppConfig
 from sharecellar.db import Database
+from sharecellar.engine import approval
 from sharecellar.engine.archiver import Archiver
 from sharecellar.testing.fakegraph import FakeGraph, years_ago
 
@@ -42,6 +44,7 @@ class Env:
 
     def confirm_deletions(self) -> None:
         self.db.set_meta("deletions_confirmed", "1")
+        self.db.set_meta(approval.META_KEY, json.dumps(approval.scope_of(self.cfg)))
 
     def actions(self) -> list[str]:
         return [

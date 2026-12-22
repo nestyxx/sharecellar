@@ -10,7 +10,7 @@ Plateforme visée : DSM 7.2, Container Manager, x86_64 (ex. DS925+) ; les modèl
 /volume1/docker/sharecellar/config     config.yaml, cert.pem, key.pem   (lecture seule pour le conteneur)
 /volume1/docker/sharecellar/data       state.db, clé de session, reports/, settings.yaml (écrit par l'interface web)
 /volume1/archives                      la cave — dossier partagé exposé en SMB sous \\NAS\archives ;
-                                       vos fichiers à sa racine, plus logs/ (journaux lisibles) et .sharecellar/ (caché)
+                                       un dossier par site, plus logs/ (journaux lisibles) et .sharecellar/ (caché)
 ```
 
 Donnez à l'**utilisateur de service** qui fera tourner le conteneur les droits lecture/écriture sur `data` et `archives`, et lecture sur `config`. Ses identifiants s'obtiennent en SSH : `id <utilisateur>` → à reporter en `user: "uid:gid"` dans le fichier compose.

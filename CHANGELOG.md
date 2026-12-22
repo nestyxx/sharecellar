@@ -2,6 +2,22 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [0.4.0] - 2026-12-22
+
+### Modifié (changement d'arborescence)
+- **Un dossier par site, toujours**, même avec un seul site. Les fichiers de la bibliothèque « Documents » sont directement dans ce dossier, les autres bibliothèques dans un sous-dossier à leur nom. Le chemin ne dépend plus du nombre de sites ou de bibliothèques : en ajouter un ne déplace rien. L'écriture à la racine (`folder: ""`) n'existe plus.
+- Le dossier d'un site porte la fin de son adresse, et non plus son nom affiché.
+- La page Paramètres refuse de changer le dossier d'une bibliothèque qui contient déjà des archives, ou de la retirer.
+- La planification (cron) suit l'heure du conteneur (`TZ`) et non plus UTC.
+
+### Corrigé
+- **Autorisation de suppression bibliothèque par bibliothèque.** Auparavant, un site ajouté après la confirmation était supprimé sans relecture. Il est maintenant seulement copié tant qu'un plan n'est pas confirmé ; même chose après un raccourcissement de la rétention. **Après la mise à jour, il faut confirmer à nouveau un plan.**
+- Un raccourci impossible à créer cinq fois de suite ne rend plus le fichier non restaurable.
+- Un fichier restauré sous un autre nom, ou déplacé ensuite, n'est plus réarchivé au passage suivant.
+- La longueur maximale des chemins tient compte du dossier du site.
+- La date du dernier inventaire s'affichait en UTC.
+- Des messages encore en anglais (ligne de commande, erreurs de configuration, journal, fiches de description) sont traduits.
+
 ## [0.3.1] - 2026-12-21
 
 ### Modifié

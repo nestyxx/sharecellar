@@ -37,7 +37,7 @@ thème sombre/clair, changement de mot de passe (cliquez sur votre nom), déconn
 
 - **Sites SharePoint** : la liste des sites archivés avec leurs bibliothèques, le dossier du NAS, la rétention et le dernier
   inventaire. *Ajouter un site SharePoint* → coller l'adresse → *Rechercher le site* → cocher les bibliothèques, choisir le dossier du NAS
-  (automatique, racine, sous-dossier) et la rétention → l'aperçu affiche le chemin exact sur le NAS → *Enregistrer*. Un interrupteur met un
+  (au nom du site, ou un autre nom) et la rétention → l'aperçu affiche le chemin exact sur le NAS → *Enregistrer*. Un interrupteur met un
   site en pause ; *Modifier* le change ; la corbeille le retire de la configuration (impossible tant qu'il contient des fichiers archivés).
 - **Général** : rétention par défaut, planification (quotidienne, hebdomadaire ou expression cron), que faire quand un fichier est modifié
   sur le NAS (remontée manuelle ou automatique), chemin réseau utilisé dans les raccourcis (`\\NAS\archives`).

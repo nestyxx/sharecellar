@@ -17,7 +17,7 @@ const I18N = {
     sources: "Sites SharePoint", files: "fichiers", last_sync: "Inventaire", never_synced: "pas encore synchronisé",
     recent_runs: "Derniers passages", jobs: "Actions demandées", status: "Statut", size: "Taille", modified: "Modifié",
     name: "Nom", actions: "Actions", search: "Rechercher", state: "État", all: "Tous", path: "Chemin", library: "Bibliothèque",
-    s_active: "actif", s_archivable: "archivable", s_pinned: "épinglé", s_archived: "archivé", s_stub: "raccourci", s_stored: "copié (SharePoint intact)",
+    s_active: "actif", s_archivable: "archivable", s_pinned: "épinglé", s_archived: "archivé", s_stub: "raccourci", s_stored: "en copie seule (SharePoint intact)",
     pin: "Ne jamais archiver", unpin: "Retirer l'épinglage", pinned_by: "Épinglé via", retention_custom: "Rétention personnalisée…",
     archive_now: "Archiver maintenant", restore: "Restaurer", open_sp: "Ouvrir dans SharePoint",
     nas_modified: "Modifié sur le NAS", nas_missing: "Introuvable sur le NAS", push_nas: "Remonter la version du NAS",
@@ -33,7 +33,7 @@ const I18N = {
     export_yaml: "Exporter en YAML", rule_kind: "Type", never: "Ne jamais archiver", retention: "Rétention", note: "Note",
     rules_help: "Les dossiers épinglés ne sont jamais archivés ; une durée de rétention peut être fixée dossier par dossier.",
     verify: "Vérifier l'intégrité", plan_title: "Plan d'archivage", plan_count: "fichiers à archiver", plan_skipped: "Exclus", plan_confirm: "Autoriser les suppressions",
-    plan_confirm_help: "Les suppressions dans SharePoint restent bloquées tant que vous ne les autorisez pas ici, après avoir relu ce plan. Saisissez votre mot de passe pour confirmer.",
+    plan_confirm_help: "Les suppressions dans SharePoint restent bloquées tant que vous ne les autorisez pas ici, après avoir relu ce plan. L'autorisation ne vaut que pour les bibliothèques de ce plan : un site ajouté ensuite, ou une rétention raccourcie, demande une nouvelle relecture. Saisissez votre mot de passe pour confirmer.",
     confirmed: "Suppressions autorisées", not_confirmed: "Suppressions non autorisées", revoke: "Révoquer l'autorisation",
     deletions_blocked: "La configuration n'autorise pas les suppressions (mode « live » et safety.allow_deletions requis dans config.yaml).",
     failed: "en échec", retry: "Réessayer", none: "Aucun résultat", loading: "Chargement…", error: "Erreur", action: "Action", result: "Résultat",
@@ -50,8 +50,8 @@ const I18N = {
     s_sources: "Sites SharePoint", s_general: "Général", s_security: "Sécurité et stockage",
     add_site: "Ajouter un site SharePoint", edit: "Modifier", site_label: "Nom affiché", site_url: "Adresse du site SharePoint",
     site_url_hint: "Par exemple https://contoso.sharepoint.com/sites/Compta", find_site: "Rechercher le site", pick_libs: "Bibliothèques à archiver",
-    nas_folder: "Dossier sur le NAS", nas_auto: "Automatique (racine s'il n'y a qu'un site, sinon un dossier au nom du site)", nas_root: "À la racine de l'archive", nas_sub: "Dans un sous-dossier",
-    nas_sub_name: "Nom du sous-dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Hérite du réglage général",
+    nas_folder: "Dossier sur le NAS", nas_auto: "Dossier au nom du site (automatique)", nas_sub: "Dossier avec un autre nom",
+    nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Hérite du réglage général",
     exclusions: "Exclusions (une par ligne, ex. **/Modèles/**)", will_land: "Les fichiers seront rangés dans", site_paused: "En pause", site_active: "Actif",
     confirm_remove_site: "Retirer ce site de la configuration ? Aucun fichier n'est supprimé.", remove: "Retirer", paused_help: "Un site en pause n'est ni synchronisé ni archivé.",
     default_retention: "Rétention par défaut", retention_hint: "Durée sans modification avant archivage : 90d, 18m, 5y…", schedule: "Planification", custom: "Personnalisée",
@@ -275,7 +275,7 @@ async function viewOverview() {
       o.running ? h("div", { class: "muted" }, t("running")) : null),
     h("div", { class: "grid" },
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("inventory_2", "sm"), t("archived_files")), h("div", { class: "val" }, fmtNum(st.files)), (o.states.stored || {}).files ? h("div", { class: "sub" }, fmtNum(o.states.stored.files) + " " + t("s_stored")) : null),
-      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("cloud_done", "sm"), t("freed")), h("div", { class: "val" }, fmtSize(o.freed_bytes)), h("div", { class: "sub" }, "≈ $" + o.monthly_saving_usd.toFixed(2) + " / " + "mois")),
+      h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("cloud_done", "sm"), t("freed")), h("div", { class: "val" }, fmtSize(o.freed_bytes)), h("div", { class: "sub" }, "≈ " + o.monthly_saving_usd.toFixed(2).replace(".", ",") + " $ / mois")),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("schedule", "sm"), t("next_run")), h("div", { class: "val" }, o.next_run ? fmtShort(o.next_run) : "—"), h("div", { class: "sub" }, "cron " + o.schedule)),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("edit_document", "sm"), t("nas_work")), h("div", { class: "val" }, fmtNum(nasMod)),
         h("div", { class: "sub" }, t("nas_work_modified") + (o.nas_edits.missing ? " · " + o.nas_edits.missing + " " + t("nas_work_missing") : "") + " · " + (o.nas_edits.mode === "auto" ? t("nas_mode_auto") + " " + o.nas_edits.settle_minutes + " " + t("nas_minutes") : t("nas_mode_manual"))))),
@@ -356,7 +356,7 @@ function treeNode(libId, it) {
       const open = li.getAttribute("aria-expanded") === "true";
       li.setAttribute("aria-expanded", String(!open)); arrow.textContent = open ? "chevron_right" : "expand_more";
       childUl.hidden = open; if (!open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl); } }, arrow);
-  const extra = it.folder && it.old_files ? h("span", { class: "muted small" }, " " + it.old_files + " " + t("old_files") + " · " + fmtSize(it.old_bytes)) : null;
+  const extra = it.folder && it.old_files ? h("span", { class: "muted small" }, " " + it.old_files + " " + (it.old_files > 1 ? t("old_files") : "ancien") + " · " + fmtSize(it.old_bytes)) : null;
   const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, retFr(it.retention_rule)) : null;
   const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, li); } }, ic("more_horiz"));
   const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, li); } },
@@ -577,9 +577,9 @@ async function siteDialog(S, existing) {
     if (!libNames.length) { errBox.textContent = t("no_libs"); errBox.hidden = false; drawFind(); return; }
     const have = Object.fromEntries((cur ? cur.libraries : []).map((l) => [l.name, l]));
     const label = h("input", { id: "sl", value: (cur && cur.label) || (f && f.name) || "", autocomplete: "off" });
-    const folderMode = h("select", { id: "sfm" }, [["auto", t("nas_auto")], ["root", t("nas_root")], ["sub", t("nas_sub")]].map(([v, l]) => h("option", { value: v }, l)));
+    const folderMode = h("select", { id: "sfm" }, [["auto", t("nas_auto")], ["sub", t("nas_sub")]].map(([v, l]) => h("option", { value: v }, l)));
     const folderName = h("input", { id: "sfn", autocomplete: "off", placeholder: "…", value: cur && cur.folder ? cur.folder : "" });
-    if (cur) folderMode.value = cur.folder === null || cur.folder === undefined ? "auto" : cur.folder === "" ? "root" : "sub";
+    if (cur) folderMode.value = cur.folder ? "sub" : "auto";
     const subField = h("div", { class: "field" }, h("label", { for: "sfn" }, t("nas_sub_name")), folderName);
     const siteRet = h("input", { id: "sr", value: (cur && cur.retention) || "", placeholder: t("retention_inherit"), autocomplete: "off" });
     const libRows = libNames.map((n) => {
@@ -596,7 +596,7 @@ async function siteDialog(S, existing) {
     const previewBox = h("div", { class: "preview" });
     const collect = () => ({
       url: state.found ? state.found.url : existing.url, label: label.value.trim() || null, enabled: existing ? existing.enabled : true,
-      folder: folderMode.value === "auto" ? null : folderMode.value === "root" ? "" : folderName.value.trim(), retention: siteRet.value.trim() || null,
+      folder: folderMode.value === "auto" ? null : folderName.value.trim() || null, retention: siteRet.value.trim() || null,
       libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value.trim() || null, folder: r.fol.value.trim() || null, exclude: r.exc.value.split("\n").map((x) => x.trim()).filter(Boolean) })),
     });
     let timer = null;

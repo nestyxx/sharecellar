@@ -4,7 +4,7 @@
 
 **Quelle date décide qu'un fichier est « ancien » ?** `lastModifiedDateTime` uniquement, jamais la date d'accès. Modifier un fichier remet son compteur à zéro.
 
-**Où vont les fichiers ?** À la racine du dossier NAS choisi, avec la même arborescence que SharePoint (un niveau de dossier de plus seulement si vous archivez plusieurs sites ou bibliothèques ; voir [layout-and-logs.md](layout-and-logs.md)). Les métadonnées (identifiants, URL, auteurs, dates, hash, liste des versions, résumé des permissions, étiquette) vont dans un dossier caché `.sharecellar/`. Les noms sont nettoyés pour SMB/ext4/Btrfs et normalisés en Unicode NFC ; les collisions reçoivent un suffixe ` [id]`.
+**Où vont les fichiers ?** Dans le dossier NAS choisi, un dossier par site, avec la même arborescence que SharePoint à l'intérieur (voir [layout-and-logs.md](layout-and-logs.md)). Les métadonnées (identifiants, URL, auteurs, dates, hash, liste des versions, résumé des permissions, étiquette) vont dans un dossier caché `.sharecellar/`. Les noms sont nettoyés pour SMB/ext4/Btrfs et normalisés en Unicode NFC ; les collisions reçoivent un suffixe ` [id]`.
 
 **Que voient les utilisateurs dans SharePoint ?** Un petit `<nom> (archivé).url` à l'ancien emplacement (même nom + un suffixe configurable, donc la recherche par nom le trouve encore). Un double-clic sur un poste Windows du réseau local/VPN ouvre le fichier depuis le NAS.
 

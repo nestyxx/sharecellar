@@ -67,10 +67,14 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
         if "Sites.Selected" not in roles and not {"Sites.Read.All", "Sites.ReadWrite.All"} & set(
             roles
         ):  # noqa: E501
-            _p("[!!] neither Sites.Selected nor Sites.*.All is granted (admin consent missing?)")
+            _p(
+                "[!!] ni Sites.Selected ni Sites.*.All n'est accordé (consentement administrateur manquant ?)"
+            )
             ok = False
         if {"Sites.Read.All", "Sites.ReadWrite.All", "Sites.FullControl.All"} & set(roles):
-            _p("[!!] broad Sites.*.All permission found: prefer Sites.Selected (least privilege)")
+            _p(
+                "[!!] permission large Sites.*.All détectée : préférez Sites.Selected (moindre privilège)"
+            )
     except Exception as exc:  # noqa: BLE001
         _p(f"[xx] échec de l'authentification : {type(exc).__name__}: {exc}")
         return 2
@@ -114,11 +118,13 @@ def cmd_auth_check(args: argparse.Namespace) -> int:
         _p(f"[xx] dossier d'archive inaccessible en écriture : {exc}")
         ok = False
     if not cfg.destination.unc_prefix:
-        _p("[!!] destination.unc_prefix is empty: shortcuts cannot point to the NAS yet")
+        _p(
+            "[!!] destination.unc_prefix est vide : les raccourcis ne peuvent pas encore pointer vers le NAS"
+        )
     _p("")
     _p(
-        "Not verifiable without writing: the 'write' role on each site (needed to delete). In "
-        "'dry-run' and 'copy' modes ShareCellar never writes to SharePoint."
+        "Non vérifiable sans écrire : le rôle « write » sur chaque site (nécessaire pour supprimer). En "
+        "mode « dry-run » ou « copy », ShareCellar n'écrit jamais dans SharePoint."
     )
     return 0 if ok else 1
 
@@ -136,7 +142,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 def cmd_audit(args: argparse.Namespace) -> int:
     svc = _service(args)
-    _p("Read-only audit: nothing will be modified.")
+    _p("Audit en lecture seule : rien ne sera modifié.")
     libs = svc.sync_only(progress=_p)
     data = audit_report.compute(
         svc.cfg, svc.db, libs, graph=svc.graph, probe_labels=args.probe_labels
@@ -180,12 +186,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         svc.cfg.defaults.mode = args.mode  # type: ignore[assignment]
         svc._graph = None
     if args.mode == "live" and not svc.cfg.safety.allow_deletions:
-        _p("Refusing: live mode requires safety.allow_deletions: true in the configuration.")
+        _p("Refusé : le mode live exige safety.allow_deletions: true dans la configuration.")
         return 2
     if svc.cfg.effective_mode == "live" and not svc.deletions_confirmed:
         _p(
-            "Live mode, but deletions are not confirmed yet: files will be copied and verified "
-            "only. Run 'sharecellar plan' then 'sharecellar confirm-deletions <plan-id>'."
+            "Mode live, mais les suppressions ne sont pas (toutes) autorisées : les fichiers concernés sont "
+            "seulement copiés et vérifiés. Lancez « sharecellar plan » puis « sharecellar confirm-deletions <n° de plan> »."
         )
     _p(f"Passage en mode {svc.cfg.effective_mode.upper()}")
     run_id = svc.run_now("cli", progress=_p)
@@ -203,7 +209,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_confirm(args: argparse.Namespace) -> int:
     svc = _service(args)
     if not svc.cfg.deletions_allowed:
-        _p("Refusing: needs mode 'live' and safety.allow_deletions: true.")
+        _p("Refusé : il faut le mode « live » et safety.allow_deletions: true.")
         return 2
     try:
         svc.confirm_deletions(args.plan_id, _operator())
@@ -233,7 +239,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
     )
     if svc.cfg.effective_mode != "live" or not svc.cfg.safety.allow_deletions:
         _p(
-            "Dry run: restoring writes to SharePoint, which needs mode 'live'. "
+            "Simulation : restaurer écrit dans SharePoint, ce qui demande le mode « live ». "
             f"Copie archivée : {Path(svc.cfg.destination.root) / (row['dest_rel_path'] or '')}"
         )
         return 0
@@ -248,7 +254,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
     except RestoreError as exc:
         _p(f"Échec de la restauration : {exc}")
         return 1
-    _p(f"Restauré dans {res['path']} (empreinte vérifiée).")
+    folder = res["path"].rpartition("/")[0]
+    _p(f"Restauré : {folder + '/' if folder else ''}{res['name']} (empreinte vérifiée).")
     return 0
 
 
@@ -307,7 +314,7 @@ def cmd_stop(args: argparse.Namespace) -> int:
     svc = _service(args)
     p = Path(svc.cfg.safety.kill_switch_file)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("stopped from the CLI\n")
+    p.write_text("arrêt demandé en ligne de commande\n")
     _p(f"Arrêt d'urgence activé ({p}). Levez-le avec « sharecellar resume ».")
     return 0
 
@@ -363,7 +370,7 @@ def cmd_testdata(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     found = cfg.find_library(args.site, args.library)
     if not found:
-        _p("Refusing: that site/library is not in the configuration file.")
+        _p("Refusé : ce site ou cette bibliothèque n'est pas dans le fichier de configuration.")
         return 2
     if not args.yes_write:
         _p(
@@ -398,7 +405,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     svc = _service(args)
     cfg = svc.cfg
     if not cfg.sites:
-        _p("Warning: no site configured; the UI will be empty.")
+        _p("Attention : aucun site configuré, l'interface sera vide.")
     svc.start_background()
     forced = (
         " (forced by SHARECELLAR_FORCE_DRY_RUN)"
@@ -529,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")  # fmt: skip
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if args.cmd in {"user"} and args.action in {"add", "passwd", "delete"} and not args.username:
-        _p("A username is required.")
+        _p("Un identifiant est obligatoire.")
         return 2
     try:
         return int(args.fn(args))
@@ -540,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         _p(f"Erreur Microsoft Graph : {exc}")
         return 1
     except KeyboardInterrupt:
-        _p("Interrupted. State is saved; run again to resume.")
+        _p("Interrompu. L'état est enregistré : relancez pour reprendre.")
         return 130
 
 

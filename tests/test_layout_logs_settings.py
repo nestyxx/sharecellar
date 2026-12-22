@@ -11,6 +11,7 @@ import yaml
 from sharecellar.auditlog import AuditLog
 from sharecellar.config import AppConfig, ConfigError, load_config
 from sharecellar.service import Service
+from sharecellar.testing.fakegraph import years_ago
 from sharecellar.util import utcnow
 from tests.conftest import SITE, Env, make_config
 
@@ -24,20 +25,21 @@ def cfg_with(tmp: Path, sites: list[dict]) -> dict:
 
 
 # ------------------------------------------------------------------ layout
-def test_single_site_single_library_is_written_straight_to_the_root(env: Env):
+def test_even_a_single_site_has_its_own_folder(env: Env):
     env.archiver("copy").run()
-    root = Path(env.cfg.destination.root)
-    assert (root / "Clients" / "contrat 2019.docx").is_file()  # no <site>/<library>/ in between
-    assert not (root / "Compta").exists()
+    root = Path(env.cfg.destination.root) / "Compta"
+    assert (root / "Clients" / "contrat 2019.docx").is_file()  # no <library>/ level for Documents
     # the archive tree is exactly the SharePoint tree: descriptions live in a hidden folder
     assert not list(root.rglob("*.scmeta.json"))
-    assert (root / ".sharecellar" / "metadata" / "Clients" / "contrat 2019.docx.json").is_file()
+    hidden = Path(env.cfg.destination.root) / ".sharecellar" / "metadata" / "Compta"
+    assert (hidden / "Clients" / "contrat 2019.docx.json").is_file()
     assert (env.audit.dir / "journal.log").is_file() and (env.audit.dir / "journal.jsonl").is_file()
 
 
 def test_sidecars_can_stay_beside_the_files(env: Env):
     env.archiver("copy", destination__sidecars="beside").run()
-    assert (Path(env.cfg.destination.root) / "Clients" / "contrat 2019.docx.scmeta.json").is_file()
+    root = Path(env.cfg.destination.root) / "Compta"
+    assert (root / "Clients" / "contrat 2019.docx.scmeta.json").is_file()
 
 
 def test_several_sites_each_get_their_own_folder(tmp_path):
@@ -63,13 +65,13 @@ def test_explicit_folders_and_several_libraries(tmp_path):
 
 def test_two_libraries_can_never_share_a_folder(tmp_path):
     raw = cfg_with(tmp_path, [
-        {"url": SITE, "folder": "", "libraries": [{"name": "Documents"}]},
-        {"url": "https://contoso.sharepoint.example/sites/RH", "folder": "", "libraries": [{"name": "Documents"}]},
+        {"url": SITE, "folder": "Commun", "libraries": [{"name": "Documents"}]},
+        {"url": "https://contoso.sharepoint.example/sites/RH", "folder": "Commun", "libraries": [{"name": "Documents"}]},
     ])  # fmt: skip
     with pytest.raises(ValueError, match="même dossier du NAS"):
         AppConfig.model_validate(raw)
     nested = cfg_with(tmp_path, [
-        {"url": SITE, "folder": "", "libraries": [{"name": "Documents"}]},
+        {"url": SITE, "folder": "RH/Ancien", "libraries": [{"name": "Documents"}]},
         {"url": "https://contoso.sharepoint.example/sites/RH", "folder": "RH", "libraries": [{"name": "Documents"}]},
     ])  # fmt: skip
     with pytest.raises(ValueError, match="même dossier du NAS"):
@@ -91,8 +93,33 @@ def test_a_sharepoint_folder_named_logs_does_not_mix_with_our_logs(env: Env):
     )
     env.archiver("copy").run()
     root = Path(env.cfg.destination.root)
-    assert (root / "logs (SharePoint)" / "ancien.txt").is_file()
+    assert (root / "Compta" / "logs" / "ancien.txt").is_file()
     assert not (root / "logs" / "ancien.txt").exists()
+
+
+def test_adding_a_site_or_a_library_never_moves_the_others(tmp_path):
+    one = AppConfig.model_validate(make_config(tmp_path))
+    raw = cfg_with(tmp_path, [
+        {"url": SITE, "label": "Autre nom", "libraries": [{"name": "Documents"}, {"name": "Factures"}]},
+        {"url": "https://contoso.sharepoint.example/sites/RH", "libraries": [{"name": "Documents"}]},
+    ])  # fmt: skip
+    more = AppConfig.model_validate(raw)
+    before = one.archive_parts(one.sites[0], one.sites[0].libraries[0])
+    s = more.sites[0]
+    assert more.archive_parts(s, s.libraries[0]) == before == ["Compta"]  # the label does not count
+    assert more.archive_parts(s, s.libraries[1]) == ["Compta", "Factures"]
+
+
+def test_a_folder_named_like_another_library_is_kept_apart(tmp_path, env: Env):
+    data = env.cfg.model_dump()
+    data["sites"][0]["libraries"].append({"name": "Factures"})
+    env.cfg = AppConfig.model_validate(data)
+    env.graph.add_site(SITE, "Compta", ["Documents", "Factures"])
+    drives = {d["name"]: d["id"] for d in env.graph.list_drives(env.graph.resolve_site(SITE)["id"])}
+    env.graph.add_file(drives["Documents"], "Factures/a.pdf", b"a" * 90, modified=years_ago(6))
+    env.archiver("copy").run()
+    root = Path(env.cfg.destination.root) / "Compta"
+    assert (root / "Factures (SharePoint)" / "a.pdf").is_file()
 
 
 # -------------------------------------------------------------------- logs

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from ..auditlog import SKIP_REASONS
 from ..config import AppConfig
 from ..db import Database
 from ..util import GlobSet, Retention, human_size, parse_iso, utcnow
@@ -81,9 +82,10 @@ class PlanResult:
         return sum(c.size for c in self.candidates)
 
     def summary(self) -> str:
-        lines = [f"{len(self.candidates)} file(s) to archive, {human_size(self.total_bytes)}"]
+        lines = [f"{len(self.candidates)} fichier(s) à archiver, {human_size(self.total_bytes)}"]
         for k, n in sorted(self.skipped.items()):
-            lines.append(f"  skipped:{k} = {n} ({human_size(self.skipped_bytes[k])})")
+            why = SKIP_REASONS["fr"].get(k, k)
+            lines.append(f"  exclus, {why} : {n} ({human_size(self.skipped_bytes[k])})")
         return "\n".join(lines)
 
 
@@ -93,14 +95,16 @@ def effective_retention(
     over = rules.retention_for(path)
     if over:
         where, value = over
-        return Retention.parse(value), f"rétention {value} (règle sur /{where.strip('/')})"
+        return Retention.parse(
+            value
+        ), f"rétention {Retention.parse(value).label()} (règle sur /{where.strip('/')})"
     r = cfg.retention_for(lib.site_cfg, lib.lib_cfg)
     src = (
         "bibliothèque"
         if lib.lib_cfg.retention
         else ("site" if lib.site_cfg.retention else "défaut")
     )
-    return r, f"rétention {r} ({src})"
+    return r, f"rétention {r.label()} ({src})"
 
 
 def iter_candidates(
@@ -132,6 +136,15 @@ def iter_candidates(
         )
     }
 
+    restored_ids = {
+        r["restored_item_id"]: parse_iso(r["restored_at"])
+        for r in db.query(
+            "SELECT restored_item_id, restored_at FROM catalog WHERE library_id=? "
+            "AND state='restored' AND restored_item_id IS NOT NULL",
+            (lib.id,),
+        )
+    }
+
     def skip(reason: str, size: int) -> None:
         if tally is not None:
             tally.skipped[reason] += 1
@@ -156,7 +169,7 @@ def iter_candidates(
         retention, rule_txt = effective_retention(cfg, lib, rules, path)
         if modified >= retention.cutoff(now):
             continue  # simply too recent: not worth reporting
-        ra = restored.get(path)
+        ra = restored_ids.get(r["item_id"]) or restored.get(path)
         if ra is not None and ra >= retention.cutoff(now):
             continue  # restored on purpose: the retention clock restarts at the restore date
         pin = rules.pinned_by(path)

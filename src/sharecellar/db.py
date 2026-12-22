@@ -182,6 +182,10 @@ class Database:
         ):
             if col not in have:
                 c.execute(f"ALTER TABLE catalog ADD COLUMN {col} {decl}")  # noqa: S608
+        if "restored_item_id" not in have:
+            c.execute("ALTER TABLE catalog ADD COLUMN restored_item_id TEXT")
+        if "scope" not in {r[1] for r in c.execute("PRAGMA table_info(plans)")}:
+            c.execute("ALTER TABLE plans ADD COLUMN scope TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30, check_same_thread=False)

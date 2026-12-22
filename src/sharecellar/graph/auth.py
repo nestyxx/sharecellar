@@ -35,11 +35,11 @@ class TokenProvider:
             cert_path, key_path = Path(cfg.auth.cert_path or ""), Path(cfg.auth.key_path or "")
             for p in (cert_path, key_path):
                 if not p.is_file():
-                    raise ConfigError(f"auth: file not found: {p}")
+                    raise ConfigError(f"auth : fichier introuvable : {p}")
             try:
                 thumb = _thumbprint(cert_path.read_bytes())
             except ValueError as exc:
-                raise ConfigError(f"auth: {cert_path} is not a valid PEM certificate") from exc
+                raise ConfigError(f"auth : {cert_path} n'est pas un certificat PEM valide") from exc
             return {
                 "private_key": key_path.read_text(encoding="utf-8"),
                 "thumbprint": thumb,

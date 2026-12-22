@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -48,6 +48,8 @@ class AuthConfig(_Base):
 
 
 RESERVED_TOP = {"logs", ".sharecellar"}  # folders ShareCellar owns at the root of the archive
+# A site's default library goes straight into the site folder; any other one gets its own sub-folder.
+DEFAULT_LIBRARIES = {"documents", "documents partagés", "shared documents"}
 
 
 class DestinationConfig(_Base):
@@ -133,8 +135,9 @@ class LibraryConfig(_Base):
     name: str
     retention: str | None = None
     exclude: list[str] = Field(default_factory=list)
-    # Folder (under the site's folder) receiving this library. Default: the site folder itself when the
-    # site has a single library, a sub-folder named after the library when it has several.
+    # Folder (under the site's folder) receiving this library. Default: the site folder itself for the
+    # default library ("Documents"), a sub-folder named after the library for any other one. The path
+    # depends only on this library, never on how many are configured.
     folder: str | None = None
 
     @field_validator("folder")
@@ -154,14 +157,14 @@ class SiteConfig(_Base):
     retention: str | None = None
     label: str | None = None  # display name in the UI (default: the site's own name)
     enabled: bool = True  # false: kept in the config but neither synced nor archived
-    # Folder on the NAS (under destination.root). Default: the root itself when it is the only site,
-    # a sub-folder named after the site otherwise. Use "" to force the root.
+    # Folder of this site on the NAS (under destination.root). Always a folder of its own: by default
+    # the last part of the site address (/sites/Compta -> "Compta"). An empty value means default.
     folder: str | None = None
 
     @field_validator("folder")
     @classmethod
     def _v_folder(cls, v: str | None) -> str | None:
-        return _check_folder(v)
+        return _check_folder(v) or None
 
     @field_validator("retention")
     @classmethod
@@ -222,17 +225,22 @@ class AppConfig(_Base):
     @model_validator(mode="after")
     def _check_layout(self) -> AppConfig:
         """Two libraries must never be merged into the same NAS folder."""
-        seen: list[tuple[tuple[str, ...], str]] = []
-        for site in self.sites:
+        seen: list[tuple[tuple[str, ...], int, str, str]] = []
+        for i, site in enumerate(self.sites):
             for lib in site.libraries:
                 parts = tuple(p.lower() for p in self.archive_parts(site, lib))
-                seen.append((parts, f"{site.url} / {lib.name}"))
-        for i, (a, na) in enumerate(seen):
-            for b, nb in seen[i + 1 :]:
+                seen.append((parts, i, lib.name.lower(), f"{site.url} / {lib.name}"))
+        for n, (a, site_a, lib_a, na) in enumerate(seen):
+            for b, site_b, lib_b, nb in seen[n + 1 :]:
+                if a != b and site_a == site_b:
+                    outer, inner_lib = (a, lib_a) if len(a) < len(b) else (b, lib_b)
+                    other = b if outer == a else a
+                    # "Documents" holding the sub-folders of the site's other libraries is the normal layout
+                    if other[: len(outer)] == outer and inner_lib in DEFAULT_LIBRARIES:
+                        continue
                 if a[: len(b)] == b or b[: len(a)] == a:
-                    where = "/" + "/".join(a) if a else "la racine de l'archive"
                     raise ValueError(
-                        f"{na} et {nb} seraient écrits dans le même dossier du NAS ({where}) ; "
+                        f"{na} et {nb} seraient écrits dans le même dossier du NAS (/{'/'.join(a)}) ; "
                         "donnez à chaque site/bibliothèque son propre « folder »"
                     )
         return self
@@ -241,18 +249,17 @@ class AppConfig(_Base):
     def archive_parts(self, site: SiteConfig, lib: LibraryConfig) -> list[str]:
         """Folder (relative to destination.root) that receives this library's files.
 
-        A single site / a single library is written straight to the root: the archive looks exactly
-        like the SharePoint library. Several sites or libraries each get their own folder.
+        Every site has its own folder, and the path never depends on how many sites or libraries are
+        configured: adding one later never changes where the others write.
         """
-        if site.folder is not None:
+        if site.folder:
             base = [p for p in site.folder.split("/") if p]
-        elif len(self.sites) <= 1:
-            base = []
         else:
-            base = [folder_name(site.label or site.url.rstrip("/").rsplit("/", 1)[-1])]
+            name = folder_name(unquote(site.url.rstrip("/").rsplit("/", 1)[-1]))
+            base = [f"{name} (SharePoint)" if name.lower() in RESERVED_TOP else name]
         if lib.folder is not None:
             sub = [p for p in lib.folder.split("/") if p]
-        elif len(site.libraries) <= 1:
+        elif lib.name.lower() in DEFAULT_LIBRARIES:
             sub = []
         else:
             sub = [folder_name(lib.name)]
@@ -302,13 +309,15 @@ class AppConfig(_Base):
         if a.client_secret_env:
             v = os.environ.get(a.client_secret_env)
             if not v:
-                raise ConfigError(f"environment variable {a.client_secret_env} is empty or unset")
+                raise ConfigError(
+                    f"la variable d'environnement {a.client_secret_env} est vide ou absente"
+                )
             return v
-        raise ConfigError("no client secret configured")
+        raise ConfigError("aucun secret client configuré")
 
 
 def _format_errors(exc: ValidationError, source: str) -> str:
-    lines = [f"Invalid configuration in {source}:"]
+    lines = [f"Configuration invalide ({source}) :"]
     for err in exc.errors():
         loc = ".".join(str(p) for p in err["loc"]) or "(racine)"
         msg = err["msg"].removeprefix("Value error, ")
@@ -338,7 +347,7 @@ def read_settings(data_dir: str | os.PathLike[str]) -> dict:
     try:
         raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
-        raise ConfigError(f"{p} is not valid YAML: {exc}") from exc
+        raise ConfigError(f"{p} n'est pas un YAML valide : {exc}") from exc
     return raw if isinstance(raw, dict) else {}
 
 
@@ -365,7 +374,6 @@ def write_settings(data_dir: str | os.PathLike[str], settings: dict) -> None:
     header = (
         "# Réglages gérés depuis l'interface web (page Paramètres). Ils complètent config.yaml :\n"
         "# les sites et la rétention d'ici remplacent ceux de config.yaml. Peut être édité à la main.\n"
-        "# Settings managed from the web UI (Settings page); they override config.yaml's sites/retention.\n"
     )
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(
@@ -377,13 +385,13 @@ def write_settings(data_dir: str | os.PathLike[str], settings: dict) -> None:
 def load_raw(path: str | os.PathLike[str]) -> dict:
     p = Path(path)
     if not p.is_file():
-        raise ConfigError(f"configuration file not found: {p}")
+        raise ConfigError(f"fichier de configuration introuvable : {p}")
     try:
         raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
-        raise ConfigError(f"{p} is not valid YAML: {exc}") from exc
+        raise ConfigError(f"{p} n'est pas un YAML valide : {exc}") from exc
     if not isinstance(raw, dict):
-        raise ConfigError(f"{p}: the top level must be a mapping")
+        raise ConfigError(f"{p} : le premier niveau doit être une liste de clés")
     return raw
 
 

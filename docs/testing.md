@@ -78,7 +78,7 @@ Critères de réussite — les trois premiers sont les inconnues clés :
 - [ ] notre quickXorHash calculé localement **égale** celui que rapporte SharePoint, sur chaque fichier (sinon `hash_mismatch` apparaît au journal et rien n'est supprimé) ;
 - [ ] le fichier extrait est ignoré (`skipped:checked_out`) ;
 - [ ] un fichier portant une étiquette Purview (si vous pouvez en créer une) est ignoré ;
-- [ ] les fichiers arrivent à la racine du dossier d'archive (même arborescence que SharePoint) avec les bonnes dates de modification, et un fichier de métadonnées sous `.sharecellar/metadata/` ;
+- [ ] les fichiers arrivent dans le dossier du site (même arborescence que SharePoint) avec les bonnes dates de modification, et un fichier de métadonnées sous `.sharecellar/metadata/` ;
 - [ ] le fichier de 300 Mo se télécharge par plages ; tuez le conteneur en plein téléchargement (`docker kill`) et relancez : il reprend et vérifie.
 
 **Retour arrière :** supprimer le dossier d'archive. SharePoint n'a pas été modifié.

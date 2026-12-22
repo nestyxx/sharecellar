@@ -2,46 +2,43 @@
 
 ## À quoi ressemble le dossier d'archive
 
-Le dossier monté en `/archive` (la « cave ») contient vos fichiers **exactement comme dans SharePoint**, à sa racine, à côté de
-deux éléments réservés :
+Le dossier monté en `/archive` (la « cave ») contient **un dossier par site SharePoint**, à côté de deux éléments réservés.
+Dans le dossier d'un site, les fichiers sont rangés **exactement comme dans sa bibliothèque « Documents »** :
 
 ```
 \\NAS\archives\
-├── Clients\                     ← vos dossiers SharePoint, noms et structure inchangés
-├── Finance\
+├── Compta\                      ← le site /sites/Compta
+│   ├── Clients\                 ← vos dossiers SharePoint, noms et structure inchangés
+│   ├── Finance\
+│   └── Contrats\                ← une deuxième bibliothèque du même site
+├── Direction\                   ← le site /sites/Direction
 ├── logs\                        ← journaux lisibles (voir plus bas)
 └── .sharecellar\                ← interne : téléchargements temporaires + métadonnées (caché)
 ```
 
-Avec **un site et une bibliothèque** (le cas courant), les fichiers sont à la racine, comme ci-dessus. Dès que vous archivez plusieurs sites
-ou bibliothèques, ShareCellar ajoute un niveau de dossier pour qu'ils ne se mélangent jamais :
-
-| Configuration | Où vont les fichiers |
+| Bibliothèque | Où vont les fichiers |
 |---|---|
-| 1 site, 1 bibliothèque | `<racine>/<chemin dans SharePoint>` |
-| 1 site, 2 bibliothèques | `<racine>/<bibliothèque>/<chemin>` |
-| 2 sites, 1 bibliothèque chacun | `<racine>/<nom du site>/<chemin>` |
-| 2 sites, plusieurs bibliothèques | `<racine>/<nom du site>/<bibliothèque>/<chemin>` |
+| La bibliothèque par défaut (« Documents ») | `<racine>/<site>/<chemin dans SharePoint>` |
+| Toute autre bibliothèque | `<racine>/<site>/<bibliothèque>/<chemin>` |
 
-On peut forcer ce choix avec `folder` sur un site ou une bibliothèque (une chaîne vide `""` veut dire « la racine ») :
+Le chemin **ne dépend jamais du nombre de sites ou de bibliothèques configurés** : en ajouter un plus tard ne change rien pour les
+autres, et aucun raccourci `.url` n'est cassé. Le nom du dossier d'un site est la fin de son adresse (`/sites/Compta` → `Compta`), pas son
+nom affiché. On peut choisir un autre nom avec `folder`, **avant** le premier archivage :
 
 ```yaml
 sites:
   - url: https://contoso.sharepoint.com/sites/Finance
-    folder: ""                 # fichiers de Finance directement à la racine
-    libraries: [{name: Documents}]
-  - url: https://contoso.sharepoint.com/sites/Direction
-    folder: Direction          # …et ceux-ci dans \\NAS\archives\Direction\
+    folder: Comptabilite       # \\NAS\archives\Comptabilite\ au lieu de ...\Finance\
     libraries: [{name: Documents}]
 ```
 
 ShareCellar **refuse de démarrer** (et la page Paramètres refuse d'enregistrer) quand deux bibliothèques tomberaient dans le même dossier ou dans
 des dossiers imbriqués, en indiquant lesquelles. Un nom de dossier ne peut pas contenir `..` ni `<>:"|?*`, ni commencer par `logs` ou
-`.sharecellar`. Si une bibliothèque SharePoint contient elle-même un dossier `logs` à sa racine, il est stocké sous `logs (SharePoint)` pour ne
-pas être confondu avec les journaux.
+`.sharecellar`. Si la bibliothèque « Documents » contient un dossier qui porte le nom d'une autre bibliothèque du site, il est stocké avec le
+suffixe `(SharePoint)` pour que les deux ne se mélangent pas.
 
-Changer un `folder` plus tard ne **déplace pas** les fichiers déjà archivés (ils gardent le chemin inscrit au catalogue) ; cela s'applique aux
-nouvelles archives. Décidez avant le premier passage en `live`.
+Une fois des fichiers archivés, **leur dossier est figé** : la page Paramètres refuse de le changer ou de retirer la bibliothèque. Une
+modification à la main dans `config.yaml` ne déplace rien : les fichiers déjà archivés gardent le chemin inscrit au catalogue.
 
 ### Le dossier caché `.sharecellar`
 
@@ -85,7 +82,7 @@ chaîne de hash intacte, et l'ancien dossier est supprimé une fois vide.
 *Paramètres* dans l'interface web permet à un administrateur de :
 
 - **ajouter un site SharePoint** : coller son adresse, ShareCellar le recherche et liste ses bibliothèques ; cocher celles à archiver, choisir le
-  dossier du NAS (automatique, racine ou sous-dossier), une rétention pour le site et, si besoin, par bibliothèque, ainsi que des exclusions. Un aperçu
+  nom du dossier du NAS (au nom du site, ou un autre), une rétention pour le site et, si besoin, par bibliothèque, ainsi que des exclusions. Un aperçu
   en direct affiche le chemin exact sur le NAS et refuse les collisions ;
 - **mettre en pause** un site (ni synchronisé ni archivé), le **modifier**, ou le **retirer** de la configuration (refusé tant qu'il contient des
   fichiers archivés : mettez-le plutôt en pause, les restaurations en ont besoin) ;

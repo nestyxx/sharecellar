@@ -9,7 +9,7 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 | `auth.type` | `certificate` | `certificate` (`cert_path` + `key_path`, PEM) ou `secret` (`client_secret_file` ou `client_secret_env` ; jamais en clair) |
 | `data_dir` | `/data` | État SQLite, rapports, clé de session, `settings.yaml` |
 | `journal_dir` | `<destination.root>/logs` | Journaux lisibles (`journal.log`, `runs.log`, `runs/`) et `journal.jsonl` chaîné. Conservés avec l'archive, jamais tournés. Voir [layout-and-logs.md](layout-and-logs.md) |
-| `destination.root` | `/archive` | Dossier du NAS monté (la cave). Les fichiers sont écrits à sa racine ; `logs/` et `.sharecellar/` sont réservés |
+| `destination.root` | `/archive` | Dossier du NAS monté (la cave). Il contient un dossier par site ; `logs/` et `.sharecellar/` sont réservés |
 | `destination.sidecars` | `hidden` | `hidden` : métadonnées dans `.sharecellar/metadata/…json` · `beside` : `<nom>.scmeta.json` à côté de chaque fichier |
 | `destination.unc_prefix` | `""` | Chemin inscrit dans les raccourcis, ex. `\\NAS\Archives`. Pas de lettre de lecteur. |
 | `destination.max_path_length` | 240 | Plus long chemin relatif à l'archive ; les composants trop longs sont raccourcis avec un hash stable. 240 garde les chemins UNC utilisables dans l'Explorateur. |
@@ -31,9 +31,9 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 | `sites[].url` | — | `https://<tenant>.sharepoint.com/sites/<nom>` |
 | `sites[].label` | nom du site | Nom affiché (sert aussi au dossier NAS automatique quand il y a plusieurs sites) |
 | `sites[].enabled` | `true` | `false` met le site en pause : ni synchronisé ni archivé |
-| `sites[].folder` | automatique | Dossier NAS du site : `""` = racine, `Nom` = sous-dossier, absent = automatique (racine avec un seul site, nom du site sinon) |
+| `sites[].folder` | fin de l'adresse du site | Nom du dossier du site sur le NAS (`/sites/Compta` → `Compta`). Chaque site a toujours son propre dossier ; à choisir avant le premier archivage |
 | `sites[].retention` | — | Défaut du site |
-| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `folder` (sous-dossier ; par défaut aucun si le site n'a qu'une bibliothèque, sinon le nom de la bibliothèque) |
+| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `folder` (sous-dossier du site ; par défaut aucun pour « Documents », le nom de la bibliothèque pour les autres) |
 
 Priorité de la rétention : **règle de dossier (interface) > bibliothèque > site > défaut**.
 

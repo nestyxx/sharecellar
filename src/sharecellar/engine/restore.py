@@ -126,10 +126,10 @@ def restore(
             if not rename_on_conflict:
                 raise RestoreError(
                     f"{name!r} existe déjà à l'emplacement d'origine avec un contenu différent ; "
-                    "utilisez rename_on_conflict pour restaurer sous forme de copie"
+                    "ajoutez --rename pour restaurer sous forme de copie"
                 )
             stem, dot, ext = name.rpartition(".")
-            name = f"{stem} (restored){dot}{ext}" if dot else f"{name} (restored)"
+            name = f"{stem} (restauré){dot}{ext}" if dot else f"{name} (restauré)"
         item = graph.upload(drive, parent, name, src)
     got = ((item.get("file") or {}).get("hashes") or {}).get("quickXorHash")
     if got is None:
@@ -152,9 +152,9 @@ def restore(
         except GraphNotFound:
             pass
     db.execute(
-        "UPDATE catalog SET state='restored', restored_at=?, updated_at=?, nas_state=NULL "
-        "WHERE id=?",
-        (iso(utcnow()), iso(utcnow()), catalog_id),
+        "UPDATE catalog SET state='restored', restored_at=?, updated_at=?, nas_state=NULL, "
+        "restored_item_id=? WHERE id=?",
+        (iso(utcnow()), iso(utcnow()), item["id"], catalog_id),
     )
     audit.write(
         "restored", run_id=run_id, mode="live", site=lib["site_url"], library=lib["name"],

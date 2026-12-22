@@ -14,6 +14,7 @@ from typing import Any
 from ..config import AppConfig, LibraryConfig, SiteConfig
 from ..db import Database
 from ..graph.api import GraphAPI, GraphError
+from ..util import iso, utcnow
 
 log = logging.getLogger("sharecellar.inventory")
 
@@ -146,9 +147,8 @@ def sync_library(
     except GraphError:
         pass
     db.execute(
-        "UPDATE libraries SET delta_link=?, last_sync=datetime('now'), quota_used=?, quota_total=? "
-        "WHERE id=?",
-        (final_link or delta_link, quota.get("used"), quota.get("total"), lib.id),
+        "UPDATE libraries SET delta_link=?, last_sync=?, quota_used=?, quota_total=? WHERE id=?",
+        (final_link or delta_link, iso(utcnow()), quota.get("used"), quota.get("total"), lib.id),
     )
     return {"changed": seen, "removed": removed}
 

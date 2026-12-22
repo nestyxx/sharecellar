@@ -17,6 +17,11 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def local_now() -> datetime:
+    """Now in the container's time zone (TZ): the schedule is written in local time."""
+    return datetime.now().astimezone()
+
+
 def iso(dt: datetime | None) -> str | None:
     if dt is None:
         return None
@@ -52,10 +57,10 @@ class Retention:
     def parse(cls, text: str) -> Retention:
         m = _DUR_RE.match(str(text))
         if not m:
-            raise ValueError(f"invalid duration {text!r} (expected e.g. 90d, 18m, 3y)")
+            raise ValueError(f"durée invalide {text!r} (attendu par exemple 90d, 18m, 3y)")
         n, unit = int(m.group(1)), m.group(2).lower()
         if n <= 0:
-            raise ValueError("duration must be positive")
+            raise ValueError("la durée doit être positive")
         return cls(**{"y": {"years": n}, "m": {"months": n}, "d": {"days": n}}[unit])
 
     def __str__(self) -> str:
@@ -64,6 +69,14 @@ class Retention:
         if self.months:
             return f"{self.months}m"
         return f"{self.days}d"
+
+    def label(self) -> str:
+        """For humans: "5 ans", "18 mois", "90 jours"."""
+        if self.years:
+            return f"{self.years} an{'s' if self.years > 1 else ''}"
+        if self.months:
+            return f"{self.months} mois"
+        return f"{self.days} jour{'s' if self.days > 1 else ''}"
 
     def cutoff(self, now: datetime) -> datetime:
         """Return ``now`` minus this duration; files modified before it are old enough."""

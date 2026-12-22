@@ -83,7 +83,7 @@ def test_live_archive_end_to_end_and_restore_identical(env: Env):
     assert not env.graph.exists(env.drive, OLD)  # removed from SharePoint
     assert env.graph.exists(env.drive, "Clients/contrat 2019.docx (archivé).url")
     stub = env.graph.node(env.drive, "Clients/contrat 2019.docx (archivé).url").content.decode()
-    assert "URL=file://NAS/Archives/Clients/contrat%202019.docx" in stub
+    assert "URL=file://NAS/Archives/Compta/Clients/contrat%202019.docx" in stub
     assert env.graph.used_bytes(env.drive) < before_used  # quota really went down
     assert env.graph.exists(env.drive, "Clients/devis récent.xlsx")  # recent file untouched
     assert env.graph.exists(env.drive, "notes.one")  # excluded by glob
@@ -94,7 +94,7 @@ def test_live_archive_end_to_end_and_restore_identical(env: Env):
 
     side = json.loads(_sidecar(env, OLD).read_text(encoding="utf-8"))  # fmt: skip
     assert side["source"]["path"] == OLD and side["file"]["size"] == len(original)
-    assert "sharing link URLs" in " ".join(side["not_preserved"])
+    assert "liens de partage" in " ".join(side["not_preserved"])
 
     # stubs are never re-archived, even when old
     sync_library(env.cfg, env.db, env.graph, ensure_libraries(env.cfg, env.db, env.graph)[0])

@@ -25,12 +25,12 @@ from typing import Any
 
 from .. import __version__
 from ..auditlog import AuditLog
-from ..config import RESERVED_TOP, AppConfig
+from ..config import AppConfig
 from ..db import Database
 from ..graph.api import GraphAPI, GraphNotFound, GraphPreconditionFailed
 from ..quickxorhash import QuickXorHash
 from ..util import iso, map_relative_path, parse_iso, utcnow
-from . import planner
+from . import approval, planner
 from .inventory import Library, ensure_libraries, normalize, sync_library
 from .stubs import build_stub, stub_name
 
@@ -241,10 +241,12 @@ class Archiver:
                 elif state == "verified":
                     self._step_store(cid, lib)
                 elif state == "stored":
-                    if not self._deletions_enabled():
+                    if not self._deletions_enabled(lib):
                         return  # copy mode / unconfirmed: the verified copy is kept, no delete
                     self._step_delete(cid, lib)
                 elif state == "deleted":
+                    if getattr(self.graph, "read_only", True):
+                        return  # the shortcut waits until SharePoint is writable again
                     self._step_stub(cid, lib)
                 else:
                     break
@@ -303,11 +305,12 @@ class Archiver:
             raise Skip("retention_label", f"étiquette : {label}")
         if label_state == "unknown" and self.cfg.safety.on_label_unreadable == "skip":
             raise Skip("retention_label_unreadable", "étiquette Purview illisible ; exclu par défaut")  # fmt: skip
-        rel = [*lib.archive_parts, *map_relative_path(
-            row["orig_path"].split("/"), self.cfg.destination.max_path_length
-        )]  # fmt: skip
-        if not lib.archive_parts and rel[0].lower() in RESERVED_TOP:
-            rel[0] += " (SharePoint)"  # a SharePoint folder called "logs" must not mix with ours
+        # the site folder counts in the length budget: the whole path below the archive root
+        budget = self.cfg.destination.max_path_length - len("/".join(lib.archive_parts)) - 1
+        inner = map_relative_path(row["orig_path"].split("/"), budget)
+        if len(inner) > 1 and inner[0].lower() in self._sibling_folders(lib):
+            inner[0] += " (SharePoint)"  # a folder named like another library must not mix with it
+        rel = [*lib.archive_parts, *inner]
         self._ensure_space(int(n["size"]))
         part = self.root / TMP_DIR / f"{cid}.part"
         self._set(
@@ -315,6 +318,15 @@ class Archiver:
             modified=n["modified"], created=n["created"], dest_rel_path="/".join(rel),
             part_path=str(part), rule=row["rule"] if manual else rule_txt, error=None,
         )  # fmt: skip
+
+    def _sibling_folders(self, lib: Library) -> set[str]:
+        """Sub-folders of ``lib``'s folder that belong to other libraries of the same site."""
+        n, out = len(lib.archive_parts), set()
+        for other in lib.site_cfg.libraries:
+            parts = self.cfg.archive_parts(lib.site_cfg, other)
+            if len(parts) > n and parts[:n] == lib.archive_parts:
+                out.add(parts[n].lower())
+        return out
 
     # ---- step 2: streaming, resumable download + hash verification ------------------
     def _step_download(self, cid: int, lib: Library) -> None:
@@ -474,9 +486,9 @@ class Archiver:
             "versions": versions,
             "permissions_summary": perms,
             "not_preserved": [
-                "full version history content (only the list above is recorded)",
-                "sharing link URLs and anonymous links",
-                "comments, co-authoring state, alerts",
+                "le contenu des anciennes versions (seule la liste ci-dessus est conservée)",
+                "les liens de partage et liens anonymes",
+                "les commentaires, la coédition et les alertes",
             ],
             "archive_path": "/".join(rel),
         }
@@ -528,13 +540,13 @@ class Archiver:
         rules = planner.RuleSet.load(self.db, lib.id)
         reason: tuple[str, str] | None = None
         if rules.pinned_by(row["orig_path"]) is not None:
-            reason = ("pinned", "pinned (never archive) since the copy was made")
+            reason = ("pinned", "épinglé (ne jamais archiver) depuis la copie")
         else:
             retention, _ = planner.effective_retention(self.cfg, lib, rules, row["orig_path"])
             modified = parse_iso(n["modified"])
             manual = (row["rule"] or "").startswith("manual")
             if not manual and modified and modified >= retention.cutoff(utcnow()):
-                reason = ("no_longer_eligible", "not old enough under the current retention")
+                reason = ("no_longer_eligible", "pas assez ancien avec la rétention actuelle")
             else:
                 state, label = self.graph.retention_label(lib.drive_id, row["item_id"])
                 if state == "labeled":
@@ -578,11 +590,11 @@ class Archiver:
                     row["quickxor"], row["modified"], row["rule"], detail=name, t0=t0)  # fmt: skip
 
     # ================================================================= helpers
-    def _deletions_enabled(self) -> bool:
+    def _deletions_enabled(self, lib: Library) -> bool:
         return (
             self.cfg.deletions_allowed
             and not getattr(self.graph, "read_only", True)
-            and self.db.get_meta("deletions_confirmed") == "1"
+            and approval.is_confirmed(self.cfg, self.db, lib.site_url, lib.name)
         )
 
     def _row(self, cid: int):
@@ -599,7 +611,8 @@ class Archiver:
         fields: dict[str, Any] = {"attempts": attempts, "error": error[:500]}
         if reset_state:
             fields["state"] = reset_state
-        if attempts >= MAX_ATTEMPTS:
+        if attempts >= MAX_ATTEMPTS and r["state"] != "deleted":
+            # "deleted" stays "deleted": the file is gone from SharePoint, it must remain restorable
             fields["state"] = "failed"
         self._set(cid, **fields)
 

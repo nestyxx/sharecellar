@@ -20,7 +20,7 @@ auth:
 # /data/settings.yaml et l'emportent sur ce fichier pour ces seules clés. Le mode et la sécurité restent ici.
 
 destination:
-  root: /archive                     # dossier du NAS monté (la « cave ») : vos fichiers sont écrits à sa racine
+  root: /archive                     # dossier du NAS monté (la « cave ») : il contient un dossier par site
   sidecars: hidden                   # hidden = métadonnées dans .sharecellar/ | beside = <nom>.scmeta.json à côté de chaque fichier
   unc_prefix: '\\NAS\archives'      # cible des raccourcis, telle que les utilisateurs la voient (pas de lettre de lecteur)
   max_path_length: 240               # garde des chemins réseau utilisables dans l'Explorateur Windows
@@ -62,12 +62,12 @@ sites:
     label: Comptabilité              # nom affiché (facultatif)
     retention: 3y                    # rétention par défaut du site (facultatif)
     # enabled: false                 # met ce site en pause (ni synchronisé, ni archivé)
-    # folder: ""                     # dossier NAS : "" = racine de l'archive, "Compta" = sous-dossier, absent = automatique
+    # folder: Comptabilite           # nom du dossier du site sur le NAS (par défaut : « Compta », la fin de l'adresse)
     libraries:                       # liste explicite : rien n'est touché hors de cette liste
       - name: Documents
         retention: 5y                # rétention propre à la bibliothèque (facultatif)
         exclude: ["**/Modèles/**", "*.one"]
-        # folder: Docs               # sous-dossier facultatif (par défaut : aucun si le site n'a qu'une bibliothèque)
-  # Un second site : avec plusieurs sites, chacun a son propre dossier (au nom du site) sauf si vous définissez `folder`.
+        # folder: Docs               # sous-dossier facultatif (par défaut : aucun pour « Documents », le nom pour les autres)
+  # Un second site : il a lui aussi son propre dossier (ici « Direction »).
   # - url: https://CONTOSO.sharepoint.com/sites/Direction
   #   libraries: [{name: Documents}]

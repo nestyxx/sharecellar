@@ -56,7 +56,6 @@ class DiscoverBody(BaseModel):
 def _site_dict(b: SiteBody) -> dict[str, Any]:
     d = b.model_dump(exclude_none=True)
     d["libraries"] = [lb.model_dump(exclude_none=True) for lb in b.libraries]
-    # a blank folder from a form means "auto", not "the root": the UI sends "" only when it means the root
     return d
 
 
@@ -69,7 +68,9 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
     def validate(sites: list[dict[str, Any]], general: dict[str, Any] | None = None):  # type: ignore[no-untyped-def]
         """The configuration that would result (raises ConfigError with a readable message)."""
         if svc.config_path is None:
-            raise ConfigError("this instance was started without a config file path")
+            raise ConfigError(
+                "cette instance a été démarrée sans chemin de fichier de configuration"
+            )
         overlay: dict[str, Any] = {"sites": sites, **(general or {})}
         return build_config(merge_settings(load_raw(svc.config_path), overlay), "settings")
 
@@ -176,6 +177,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         ]
         try:
             new = validate(sites)
+            svc.keep_archived_in_place(new)
         except ConfigError as exc:
             return {"ok": False, "error": str(exc).split("\n", 1)[-1].strip(), "paths": []}
         found = next(s for s in new.sites if s.url.lower() == body.url.lower().rstrip("/"))

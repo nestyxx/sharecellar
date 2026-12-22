@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .. import __version__
-from ..engine import planner
+from ..engine import approval, planner
 from ..service import Service
 from ..util import Retention, human_size, iso, parse_iso, utcnow
 from .security import (
@@ -475,7 +475,7 @@ def create_app(svc: Service) -> FastAPI:
             "human": human_size(result.total_bytes),
             "skipped": dict(result.skipped),
             "mode": cfg.effective_mode, "deletions_allowed": cfg.deletions_allowed,
-            "confirmed": svc.deletions_confirmed,
+            "confirmed": not approval.unconfirmed(cfg, svc.db, svc.plan_scope(pid)),
             "items": [{"library": c.library.name, "path": c.path, "size": c.size,
                        "modified": c.modified, "rule": c.rule} for c in result.candidates[:300]],
         }  # fmt: skip

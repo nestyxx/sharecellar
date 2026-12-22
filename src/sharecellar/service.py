@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -24,12 +25,12 @@ from .config import (
     write_settings,
 )
 from .db import Database
-from .engine import nasedits, planner
+from .engine import approval, nasedits, planner
 from .engine.archiver import Archiver
 from .engine.inventory import Library, ensure_libraries, sync_library
 from .engine.restore import RestoreError, restore
 from .graph.api import GraphAPI
-from .util import iso, utcnow
+from .util import iso, local_now, utcnow
 
 log = logging.getLogger("sharecellar.service")
 
@@ -108,12 +109,33 @@ class Service:
         new = build_config(merge_settings(load_raw(self.config_path), overlay), "settings")
         if not croniter.is_valid(new.defaults.schedule):
             raise ConfigError(f"expression cron invalide : {new.defaults.schedule!r}")
+        self.keep_archived_in_place(new)
         write_settings(self.cfg.data_dir, {k: overlay[k] for k in MANAGED_KEYS if k in overlay})
         self.apply_config(new)
         self.audit.event(
             "config_changed", ", ".join(sorted(changes)), actor=who, mode=self.cfg.effective_mode
         )
         return new
+
+    def keep_archived_in_place(self, new: AppConfig) -> None:
+        """A library that already has archived files can neither be removed nor change NAS folder."""
+        rows = self.db.query(
+            "SELECT l.site_url, l.name, count(*) n FROM catalog c JOIN libraries l ON l.id=c.library_id "
+            "WHERE c.state IN ('verified','stored','deleted','archived') GROUP BY l.id"
+        )
+        for r in rows:
+            old = self.cfg.find_library(r["site_url"], r["name"])
+            if not old:
+                continue
+            what = f"{r['n']} fichier(s) de « {r['name']} » ({r['site_url']}) sont déjà archivés"
+            now = new.find_library(r["site_url"], r["name"])
+            if not now:
+                raise ConfigError(
+                    f"{what} : la retirer les rendrait orphelins. Mettez plutôt le site en pause."
+                )
+            before = "/".join(self.cfg.archive_parts(*old))
+            if "/".join(new.archive_parts(*now)) != before:
+                raise ConfigError(f"{what} dans /{before} : ce dossier ne peut plus être changé.")
 
     def apply_config(self, new: AppConfig) -> None:
         """Swap the running configuration in place (the web layer and the scheduler share the object)."""
@@ -160,6 +182,13 @@ class Service:
             "INSERT OR IGNORE INTO plans(id, created_at, candidates, total_bytes) VALUES (?,?,?,?)",
             (pid, iso(utcnow()), len(result.candidates), result.total_bytes),
         )
+        scope = {
+            approval.library_key(lib.site_url, lib.name): str(
+                self.cfg.retention_for(lib.site_cfg, lib.lib_cfg)
+            )
+            for lib in libs
+        }
+        self.db.execute("UPDATE plans SET scope=? WHERE id=?", (json.dumps(scope), pid))
         return result, pid
 
     def _lib_from_db(self, r: Any) -> Library:
@@ -179,9 +208,16 @@ class Service:
         return out
 
     # ------------------------------------------------------------ confirmation
+    def plan_scope(self, plan_id: str) -> dict[str, str]:
+        row = self.db.one("SELECT scope FROM plans WHERE id=?", (plan_id,))
+        return json.loads(row["scope"] or "{}") if row else {}
+
     def confirm_deletions(self, plan_id: str, who: str) -> None:
-        if not self.db.one("SELECT 1 FROM plans WHERE id=?", (plan_id,)):
+        plan = self.db.one("SELECT scope FROM plans WHERE id=?", (plan_id,))
+        if not plan:
             raise ValueError("plan inconnu ; lancez d'abord « sharecellar plan »")
+        scope = {**approval.confirmed_scope(self.db), **json.loads(plan["scope"] or "{}")}
+        self.db.set_meta(approval.META_KEY, json.dumps(scope))
         self.db.execute("UPDATE plans SET confirmed_at=?, confirmed_by=? WHERE id=?",
                         (iso(utcnow()), who, plan_id))  # fmt: skip
         self.db.set_meta("deletions_confirmed", "1")
@@ -193,11 +229,13 @@ class Service:
 
     def revoke_deletions(self, who: str = "system") -> None:
         self.db.set_meta("deletions_confirmed", "0")
+        self.db.set_meta(approval.META_KEY, "{}")
         self.audit.event("deletions_revoked", actor=who, mode=self.cfg.effective_mode)
 
     @property
     def deletions_confirmed(self) -> bool:
-        return self.db.get_meta("deletions_confirmed") == "1"
+        """True when every enabled library is covered by an authorisation."""
+        return bool(approval.scope_of(self.cfg)) and not approval.unconfirmed(self.cfg, self.db)
 
     # -------------------------------------------------------------------- jobs
     def queue_job(self, kind: str, *, item_id: str | None = None, drive_id: str | None = None,
@@ -259,7 +297,7 @@ class Service:
     # --------------------------------------------------------------- scheduler
     def next_run(self) -> datetime | None:
         try:
-            return croniter(self.cfg.defaults.schedule, utcnow()).get_next(datetime)
+            return croniter(self.cfg.defaults.schedule, local_now()).get_next(datetime)
         except (ValueError, KeyError):
             return None
 
@@ -281,18 +319,18 @@ class Service:
 
     def _scheduler_loop(self) -> None:
         expr = self.cfg.defaults.schedule
-        nxt = croniter(expr, utcnow()).get_next(datetime)
+        nxt = croniter(expr, local_now()).get_next(datetime)
         while not self._stop.wait(5):
             if self.cfg.defaults.schedule != expr:  # changed from the web UI
                 expr = self.cfg.defaults.schedule
-                nxt = croniter(expr, utcnow()).get_next(datetime)
-            if utcnow() >= nxt:
+                nxt = croniter(expr, local_now()).get_next(datetime)
+            if local_now() >= nxt:
                 try:
                     self.run_now("schedule")
                 except Exception as exc:  # noqa: BLE001
                     self.last_error = f"{type(exc).__name__}: {exc}"
                     log.exception("scheduled run crashed")
-                nxt = croniter(expr, utcnow()).get_next(datetime)
+                nxt = croniter(expr, local_now()).get_next(datetime)
 
     def check_nas_edits(self) -> dict[str, int]:
         """Look for archived files edited on the NAS; in ``auto`` mode push the settled ones back."""

@@ -20,10 +20,10 @@ ShareCellar est un service Docker auto-hébergé. Il archive vers le NAS (Synolo
 laisse un **raccourci** à sa place et tient un **journal d'audit permanent et infalsifiable**. Une **interface web
 accessible uniquement en LAN** permet d'épingler des dossiers (« ne jamais archiver »), de définir une rétention par
 dossier, d'archiver **plusieurs sites SharePoint** (chacun avec sa rétention et son dossier sur le NAS), de chercher dans
-l'archive, de restaurer et de relire tout l'historique. Vos fichiers arrivent **à la racine du dossier du NAS que vous
-choisissez**, dans leur arborescence d'origine, à côté d'un dossier `logs/` en texte brut que n'importe qui peut lire.
+l'archive, de restaurer et de relire tout l'historique. Sur le NAS, **chaque site a son dossier**, avec
+son arborescence d'origine à l'intérieur, à côté d'un dossier `logs/` en texte brut que n'importe qui peut lire.
 
-> **État : v0.3, pré-version.** Moteur, CLI, interface web et plus de 110 tests automatisés (dont la reprise après plantage)
+> **État : v0.4, pré-version.** Moteur, CLI, interface web et plus de 110 tests automatisés (dont la reprise après plantage)
 > tournent contre un double Microsoft Graph en mémoire, et toute la chaîne (copie, vérification du hash, suppression, quota,
 > restauration, travail sur le NAS) a été éprouvée sur le site de test d'un vrai tenant. La validation sur des données de
 > production se poursuit, en lecture seule d'abord : voir [docs/testing.md](docs/testing.md) et
@@ -52,7 +52,7 @@ Bibliothèque SharePoint ──delta──▶ inventaire local (SQLite) ──an
 | **Droit Entra en lecture seule** | Pour les tests, rôle `read` : Microsoft refuse lui-même toute écriture |
 | **Mode** | `dry-run` (défaut) → `copy` (copie + vérification, SharePoint jamais écrit) → `live` |
 | **Deux clés** | `live` exige aussi `safety.allow_deletions: true` ; le client HTTP rejette toute requête non-GET sinon |
-| **Verrou de première suppression** | Suppressions bloquées tant qu'un `plan` relu n'est pas confirmé (`confirm-deletions`, ou l'interface avec mot de passe) |
+| **Verrou de première suppression** | Suppressions bloquées tant qu'un `plan` relu n'est pas confirmé (`confirm-deletions`, ou l'interface avec mot de passe). L'autorisation vaut bibliothèque par bibliothèque : un site ajouté ensuite ou une rétention raccourcie repassent par la relecture |
 | **Copie vérifiée** | Taille + quickXorHash identiques, sinon rien n'est supprimé |
 | **Suppression conditionnelle** | `If-Match: <ETag>` : un fichier modifié entre-temps est épargné |
 | **Limites** | `max_deletions_per_run`, disjoncteur sur le taux d'erreurs, fichier d'arrêt, bouton « arrêt d'urgence » |
@@ -63,7 +63,7 @@ Bibliothèque SharePoint ──delta──▶ inventaire local (SQLite) ──an
 
 ```
 \\NAS\archives\
-├── Clients\ , Finance\ , …        vos dossiers SharePoint, mêmes noms, même arborescence (à la racine)
+├── Compta\                         un dossier par site : vos dossiers SharePoint, mêmes noms, même arborescence
 ├── logs\
 │   ├── journal.log                 tout ce qui se passe, jour par jour, lisible par un humain
 │   ├── runs.log                    une ligne par passage

@@ -46,7 +46,7 @@ Chaque flèche est validée en SQLite *avant* l'effet de bord suivant et chaque 
 4. **Corbeille.** `permanentDelete` contourne la corbeille, mais une politique de rétention peut garder une copie cachée (bibliothèque de conservation) qui compte dans le quota. À mesurer sur un vrai tenant.
 5. **Ordre des opérations.** Comme spécifié : suppression, puis raccourci. Le raccourci est recréé à la reprise si le processus est mort entre les deux. La suppression est conditionnée à l'ETag copié.
 6. **Le mode `copy`** a été ajouté entre `dry-run` et `live` : copie + vérification vers le NAS pendant que SharePoint n'est jamais écrit (le client est en lecture seule). Il permet de valider avec des données réelles avant de faire confiance aux suppressions.
-7. **Arborescence plate.** Les fichiers sont écrits à la racine du dossier d'archive (un dossier de plus seulement avec plusieurs sites/bibliothèques), les journaux dans `logs/`, les métadonnées et fichiers temporaires dans `.sharecellar/` : le dossier ne contient que ce que les utilisateurs reconnaissent.
+7. **Arborescence stable.** Un dossier par site, qui ne dépend pas du nombre de sites ou de bibliothèques configurés ; les journaux dans `logs/`, les métadonnées et fichiers temporaires dans `.sharecellar/` : le dossier ne contient que ce que les utilisateurs reconnaissent.
 
 ## Faits Graph sur lesquels s'appuie le code
 

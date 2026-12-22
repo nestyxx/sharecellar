@@ -71,8 +71,11 @@ def test_discover_add_preview_edit_remove(ui):
     }
     pv = client.post("/api/settings/preview", json=body).json()
     assert pv["ok"]
-    # two sites now: each lands in a folder named after the site; accents are kept
-    assert pv["paths"][0]["path"] == "/Direction générale/Documents"
+    # each site has its own folder, named after its address; other libraries get a sub-folder
+    assert [p["path"] for p in pv["paths"]] == [
+        "/" + SITE2.rsplit("/", 1)[-1],
+        "/" + SITE2.rsplit("/", 1)[-1] + "/Contrats",
+    ]
 
     assert client.post("/api/settings/sites", json=body).status_code == 200
     assert client.post("/api/settings/sites", json=body).status_code == 409  # already there
@@ -82,8 +85,8 @@ def test_discover_add_preview_edit_remove(ui):
     assert len(svc.cfg.sites) == 2  # applied live, no restart
     assert svc.audit.multi_site
 
-    # collision: the first site's only library forced to the NAS root while the second site has its own folder
-    first = {"url": SITE, "folder": "", "libraries": [{"name": "Documents", "folder": ""}]}
+    # collision: the first site forced into the folder of the second one
+    first = {"url": SITE, "folder": SITE2.rsplit("/", 1)[-1], "libraries": [{"name": "Documents"}]}
     r = client.post("/api/settings/preview", json=first).json()
     assert r["ok"] is False and "même dossier du NAS" in r["error"]
 
