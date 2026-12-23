@@ -27,7 +27,7 @@ from .. import __version__
 from ..auditlog import AuditLog
 from ..config import AppConfig
 from ..db import Database
-from ..graph.api import GraphAPI, GraphNotFound, GraphPreconditionFailed
+from ..graph.api import GraphAPI, GraphError, GraphNotFound, GraphPreconditionFailed
 from ..quickxorhash import QuickXorHash, quickxor_file
 from ..util import iso, map_relative_path, parse_iso, utcnow
 from . import approval, planner
@@ -276,7 +276,7 @@ class Archiver:
             self._bump(cid, str(exc), reset_state="detected")
             self.stats.errors += 1
             self._audit("error", lib, row["orig_path"], row["item_id"], row["size"],
-                        detail=f"empreinte différente, rien n'est supprimé : {exc}", t0=t0)  # fmt: skip
+                        detail=f"copie refusée, rien n'est supprimé : {exc}", t0=t0)  # fmt: skip
         except StopRun:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -361,21 +361,29 @@ class Archiver:
             with open(part, "rb") as fh:  # resume: re-hash what is already on disk
                 while block := fh.read(4 * 1024 * 1024):
                     hasher.update(block)
-        with open(part, "ab") as out:
-            for n, block in enumerate(self.graph.read_range(lib.drive_id, row["item_id"], have, size)):  # fmt: skip
-                out.write(block)
-                hasher.update(block)
-                if n % 32 == 0:
-                    self._check_kill_switch()
-            out.flush()
-            os.fsync(out.fileno())
+        try:
+            with open(part, "ab") as out:
+                for n, block in enumerate(self.graph.read_range(lib.drive_id, row["item_id"], have, size)):  # fmt: skip
+                    out.write(block)
+                    hasher.update(block)
+                    if n % 32 == 0:
+                        self._check_kill_switch()
+                out.flush()
+                os.fsync(out.fileno())
+        except GraphError as exc:
+            if exc.status != 416:  # "range not satisfiable": the file is now shorter than announced
+                raise
+            raise HashMismatch(
+                "le fichier a raccourci pendant le téléchargement (réécrit dans SharePoint) ; "
+                "nouvel essai au prochain passage"
+            ) from exc
         if part.stat().st_size != size:
             raise OSError(f"téléchargement incomplet : {part.stat().st_size} octets sur {size}")
         digest = hasher.b64digest()
         self._audit("copied", lib, row["orig_path"], row["item_id"], size, digest,
                     row["modified"], row["rule"], t0=t0)  # fmt: skip
         if digest != row["quickxor"]:
-            raise HashMismatch(f"attendu {row['quickxor']}, obtenu {digest}")
+            raise HashMismatch(f"empreinte différente : attendu {row['quickxor']}, obtenu {digest}")
         self._set(cid, state="verified")
         self._audit("verified", lib, row["orig_path"], row["item_id"], size, digest,
                     row["modified"], row["rule"], detail="taille et empreinte quickXorHash identiques", t0=t0)  # fmt: skip

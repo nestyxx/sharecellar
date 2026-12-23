@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from sharecellar.graph.api import GraphError
 from sharecellar.runlock import RunLock
 
 from .conftest import Env
@@ -76,3 +77,21 @@ def test_only_one_pass_at_a_time_across_processes(tmp_path: Path):
     assert web.locked()
     cli.release()
     assert not web.locked()
+
+
+def test_a_file_that_shrinks_while_being_read_is_retried_cleanly(env: Env):
+    real = env.graph.read_range
+
+    def shorter(drive_id, item_id, start, end):
+        """SharePoint rewrites the file: fewer bytes than announced, then "out of range"."""
+        yield from real(drive_id, item_id, start, end - 10)
+        raise GraphError(416, "invalidRange", "")
+
+    env.graph.read_range = shorter
+    env.archiver(mode="copy").run()
+    row = env.db.one("SELECT * FROM catalog WHERE orig_path=?", (DOC,))
+    assert row["state"] == "detected" and "raccourci" in row["error"]
+    assert not list((env.tmp / "archive" / ".sharecellar" / "tmp").iterdir())
+
+    env.graph.read_range = real
+    _pilot(env)

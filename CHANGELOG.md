@@ -4,6 +4,14 @@ Toutes les modifications notables sont consignées ici. Format inspiré de Keep 
 
 ## [Non publié]
 
+## [0.6.2] - 2026-12-23
+
+### Corrigé
+- Un fichier réécrit par SharePoint pendant son téléchargement, et devenu plus court, donnait l'erreur obscure « Graph 416 ». La copie partielle est maintenant écartée, l'erreur est expliquée et le fichier repris au passage suivant.
+
+### Documentation
+- Masquer le dossier interne `.sharecellar` pour les postes Windows (guide Synology).
+
 ## [0.6.1] - 2026-12-23
 
 ### Modifié

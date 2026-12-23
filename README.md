@@ -68,7 +68,7 @@ Bibliothèque SharePoint ──delta──▶ inventaire local (SQLite) ──an
 │   ├── journal.log                 tout ce qui se passe, jour par jour, lisible par un humain
 │   ├── runs.log                    une ligne par passage
 │   └── runs\2026-12-21_0200_run-007.log
-└── .sharecellar\                  interne (caché) : métadonnées de chaque fichier, téléchargements temporaires
+└── .sharecellar\                  interne (à masquer, voir docs/synology.md) : métadonnées de chaque fichier, téléchargements temporaires
 ```
 
 Plusieurs sites ? Chacun a son dossier et sa rétention, à régler dans l'interface web (*Paramètres → Ajouter un site

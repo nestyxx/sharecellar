@@ -44,6 +44,14 @@ Ouvrez `http://<ip-du-nas>:8080` depuis le réseau local. L'interface refuse les
 
 Les utilisateurs ont besoin du droit de lecture sur `\\NAS\archives` (permissions DSM utilisateur/groupe) ; pour pouvoir **modifier** un fichier archivé, le droit d'écriture (voir [nas-edits.md](nas-edits.md)). Les raccourcis ouvrent `file://NAS/archives/…`. Préférez le **nom d'hôte** du NAS (DNS/réservation DHCP) à une adresse IP, et testez depuis un poste joint au domaine et un poste hors domaine.
 
+### Masquer le dossier interne
+
+Après le premier passage, `.sharecellar` apparaît dans l'Explorateur : sur un partage Synology, le point devant le nom ne suffit pas à le masquer. Depuis un poste Windows qui a le droit d'écriture sur le partage, une seule fois :
+
+```powershell
+attrib +h \\NAS\archives\.sharecellar
+```
+
 ## 6. Aller plus loin
 
 Suivez [testing.md](testing.md) : `dry-run` → `copy` → `live`. Avant `live`, passez le droit Entra en `write` sur le site de test uniquement, retirez `SHARECELLAR_FORCE_DRY_RUN`, mettez `mode: live` et `safety.allow_deletions: true`, lancez `plan`, relisez-le, puis `confirm-deletions`.
