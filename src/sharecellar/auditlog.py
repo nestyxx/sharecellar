@@ -17,6 +17,7 @@ import json
 import os
 import re
 import threading
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -104,6 +105,23 @@ def _kv(detail: str | None) -> dict[str, str]:
 def _local(ts: str) -> datetime:
     d = parse_iso(ts) or utcnow()
     return d.astimezone()  # the container's TZ
+
+
+def _lines_from_end(path: Path, block: int = 65536) -> Iterator[str]:
+    with open(path, "rb") as fh:
+        pos = fh.seek(0, os.SEEK_END)
+        rest = b""
+        while pos > 0:
+            step = min(block, pos)
+            pos -= step
+            fh.seek(pos)
+            parts = (fh.read(step) + rest).split(b"\n")
+            rest = parts[0]  # may be cut in half: completed by the next block
+            for line in reversed(parts[1:]):
+                if line.strip():
+                    yield line.decode("utf-8", "replace")
+        if rest.strip():
+            yield rest.decode("utf-8", "replace")
 
 
 class AuditLog:
@@ -347,22 +365,36 @@ class AuditLog:
         return f"{stamp}  {run:<6} {label:<24} " + " · ".join(b for b in bits if b)
 
     # ------------------------------------------------------------ reading
-    def tail(self, limit: int = 200, *, action: str | None = None, query: str | None = None):
+    def tail(
+        self,
+        limit: int = 200,
+        *,
+        offset: int = 0,
+        action: str | None = None,
+        query: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Newest entries first. The file is read from its end, so that the latest pages stay
+        quick however long the journal grows."""
         if not self.jsonl.exists():
             return []
         rows: list[dict[str, Any]] = []
-        with open(self.jsonl, encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    r = json.loads(line)
-                except ValueError:
-                    continue
-                if action and not str(r.get("action", "")).startswith(action):
-                    continue
-                if query and query.lower() not in line.lower():
-                    continue
-                rows.append(r)
-        return rows[-limit:][::-1]
+        needle = query.lower() if query else None
+        for line in _lines_from_end(self.jsonl):
+            if needle and needle not in line.lower():
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if action and not str(r.get("action", "")).startswith(action):
+                continue
+            if offset:
+                offset -= 1
+                continue
+            rows.append(r)
+            if len(rows) >= limit:
+                break
+        return rows
 
     def verify(self) -> tuple[bool, int, str]:
         """Recompute the chain. Returns (ok, lines_checked, message)."""

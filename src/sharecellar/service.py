@@ -177,6 +177,10 @@ class Service:
     def plan(self, libs: list[Library] | None = None) -> tuple[planner.PlanResult, str]:
         libs = libs or [lib for lib in self.configured_libraries() if lib.site_cfg.enabled]
         result = planner.build_plan(self.cfg, self.db, libs)
+        return result, self.record_plan(result, libs)
+
+    def record_plan(self, result: planner.PlanResult, libs: list[Library]) -> str:
+        """Remember what was shown, so that a confirmation can refer to it."""
         pid = planner.plan_digest(result)
         self.db.execute(
             "INSERT OR IGNORE INTO plans(id, created_at, candidates, total_bytes) VALUES (?,?,?,?)",
@@ -189,7 +193,7 @@ class Service:
             for lib in libs
         }
         self.db.execute("UPDATE plans SET scope=? WHERE id=?", (json.dumps(scope), pid))
-        return result, pid
+        return pid
 
     def _lib_from_db(self, r: Any) -> Library:
         found = self.cfg.find_library(r["site_url"], r["name"])

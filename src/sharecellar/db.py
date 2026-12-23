@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE INDEX IF NOT EXISTS ix_items_lib_path ON items (library_id, path);
 CREATE INDEX IF NOT EXISTS ix_items_parent ON items (drive_id, parent_id);
 CREATE INDEX IF NOT EXISTS ix_items_mod ON items (library_id, is_folder, modified);
+CREATE INDEX IF NOT EXISTS ix_items_item ON items (item_id);
 
 CREATE TABLE IF NOT EXISTS catalog (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,6 +85,7 @@ CREATE TABLE IF NOT EXISTS catalog (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_catalog_item ON catalog (drive_id, item_id);
 CREATE INDEX IF NOT EXISTS ix_catalog_state ON catalog (state);
+CREATE INDEX IF NOT EXISTS ix_catalog_stub ON catalog (stub_item_id);
 CREATE INDEX IF NOT EXISTS ix_catalog_path ON catalog (library_id, orig_path);
 
 CREATE TABLE IF NOT EXISTS rules (
@@ -153,6 +155,32 @@ CREATE TABLE IF NOT EXISTS jobs (
 """
 
 
+def _change_counter() -> str:
+    """Triggers that bump meta 'gen' whenever the inventory, the rules or the catalogue change.
+
+    The web interface keeps costly results until this number moves. The catalogue's NAS
+    bookkeeping (nas_*) is left out: it does not change what is old enough to archive.
+    """
+    sql = ["INSERT OR IGNORE INTO meta(key, value) VALUES ('gen', '0');"]
+    watched = {
+        "items": ("INSERT", "UPDATE", "DELETE"),
+        "rules": ("INSERT", "UPDATE", "DELETE"),
+        "catalog": (
+            "INSERT",
+            "UPDATE OF state, orig_path, restored_at, restored_item_id, stub_item_id",
+            "DELETE",
+        ),
+    }
+    for table, events in watched.items():
+        for event in events:
+            sql.append(
+                f"CREATE TRIGGER IF NOT EXISTS gen_{table}_{event.split()[0].lower()} "
+                f"AFTER {event} ON {table} BEGIN "
+                "UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'gen'; END;"
+            )
+    return "\n".join(sql)
+
+
 class Database:
     def __init__(self, path: str | Path):
         self.path = str(path)
@@ -164,6 +192,7 @@ class Database:
         with self.tx() as c:
             c.executescript(SCHEMA)
             self._migrate(c)
+            c.executescript(_change_counter())
             c.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
                 (str(SCHEMA_VERSION),),

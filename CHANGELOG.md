@@ -4,6 +4,20 @@ Toutes les modifications notables sont consignées ici. Format inspiré de Keep 
 
 ## [Non publié]
 
+## [0.6.0] - 2026-12-23
+
+### Modifié
+- **Interface beaucoup plus rapide sur les gros sites.** Sur une bibliothèque de 180 000 éléments : vue « Archivables » de 98 s à 0,02 s, plan de 6 s à 0,04 s, racine de l'explorateur de 6 s à 1,3 s puis 0,06 s. Les gros calculs sont gardés en mémoire tant que rien ne change, et préparés en arrière-plan.
+- **Listes par pages de 100** (archivables, plan, catalogue, journal) ; dans l'arborescence, un bouton « Afficher la suite » complète le dossier.
+- Une barre en haut de l'écran signale qu'une réponse est en cours.
+- **Nouveau logo** : une voûte de cave et sa boîte d'archives.
+- Base de données : index ajoutés et compteur de modifications (créés tout seuls au démarrage).
+
+### Corrigé
+- L'arborescence s'arrêtait à 2 000 éléments par dossier sans le dire.
+- Les tailles pouvaient passer à la ligne entre le nombre et l'unité.
+- Une réponse arrivée tard pouvait remplacer la page ouverte entre-temps.
+
 ## [0.5.0] - 2026-12-22
 
 ### Ajouté

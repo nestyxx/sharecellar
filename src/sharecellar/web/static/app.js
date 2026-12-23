@@ -47,7 +47,7 @@ const I18N = {
     sub_plan: "Ce qui serait archivé au prochain passage.",
     view_tree: "Arborescence", view_old: "Archivables", older_than: "Anciens depuis plus de", age_rule: "Réglage en place",
     age_note: "Affichage seulement : la rétention réglée ne change pas.", old_none: "Aucun fichier à archiver avec ce critère.",
-    old_of: "fichier(s)", old_first: "les 500 plus anciens sont affichés", old_outside: "pas encore concerné(s) par la rétention réglée",
+    old_of: "fichier(s)", page_of: "sur", page_prev: "Page précédente", page_next: "Page suivante", more_left: "Afficher la suite", old_outside: "pas encore concerné(s) par la rétention réglée",
     shortcuts_label: "Laisser un raccourci dans SharePoint",
     shortcuts_hint: "Désactivé : rien n'est laissé à la place du fichier. On le retrouve sur le NAS ou dans le Catalogue, d'où on le restaure. Les raccourcis déjà posés restent.",
     site_shortcuts: "Raccourci dans SharePoint", inherit: "Réglage général",
@@ -112,15 +112,17 @@ const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)]
 // ---------------------------------------------------------------- helpers
 const ic = (name, cls) => h("span", { class: "ms " + (cls || ""), "aria-hidden": "true" }, name);
 const LOGO_BODY = "M865.5,1074.3c-199,13.3-398.1,13.3-597.1,0c-112-7.5-201.3-96.7-208.8-208.8c-13.3-199-13.3-398.1,0-597.1c7.5-112,96.7-201.3,208.8-208.8c199-13.3,398.1-13.3,597.1,0c112,7.5,201.3,96.7,208.8,208.8c13.3,199,13.3,398.1,0,597.1C1066.8,977.5,977.5,1066.8,865.5,1074.3z";
-const LOGO_GLYPH = "M717,292.3c-47.4-35-107.4-53.9-171.8-48.4C422.1,254.3,323.3,354,314.1,477.2c-11.1,148.6,106.6,273,252.9,273c55.8,0,107.4-18.2,149.4-48.9c11.7-8.5,25.8-13.1,40.2-13.1h0c35.3,0,64-28.7,64-64v-77.7v-99.9v-77.7c0-35.3-28.7-64-64-64h-0.4C742.1,304.9,728.3,300.7,717,292.3z M566.9,650.3c-84.7,0-153.7-68.9-153.7-153.7s68.9-153.7,153.7-153.7c84.7,0,153.7,68.9,153.7,153.7S651.7,650.3,566.9,650.3z";
-// Même logo que les autres applications Arobase (arrondi + « a » blanc), aux couleurs de ShareCellar.
+// Logo : le carré arrondi des applications Arobase, avec une voûte de cave et sa boîte d'archives.
 const LOGO = () => {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 1133.9 1133.9"); svg.setAttribute("aria-hidden", "true");
-  const body = document.createElementNS(ns, "path"); body.setAttribute("d", LOGO_BODY); body.setAttribute("fill", "#0B6E8F");
-  const glyph = document.createElementNS(ns, "path"); glyph.setAttribute("d", LOGO_GLYPH); glyph.setAttribute("fill", "#fff");
-  glyph.setAttribute("transform", "translate(567 567) scale(1.3) translate(-566.987 -496.579)");
-  svg.append(body, glyph); return svg;
+  const shape = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); svg.append(el); };
+  shape("path", { d: LOGO_BODY, fill: "#0B6E8F" });
+  shape("path", { d: "M262,872V532a305,305 0 0 1 610,0v340a22,22 0 0 1-22,22H284a22,22 0 0 1-22-22z", fill: "#fff" });
+  shape("rect", { x: 388, y: 496, width: 358, height: 100, rx: 26, fill: "#0B6E8F" });
+  shape("rect", { x: 420, y: 624, width: 294, height: 190, rx: 26, fill: "#0B6E8F" });
+  shape("rect", { x: 503, y: 664, width: 128, height: 46, rx: 23, fill: "#fff" });
+  return svg;
 };
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -143,7 +145,7 @@ const fmtSize = (n) => {
   const u = ["o", "Ko", "Mo", "Go", "To"]; let i = 0, v = Number(n);
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   const digits = i === 0 ? 0 : 1;
-  return v.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + " " + u[i];
+  return v.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + "\u00a0" + u[i];
 };
 const loc = () => "fr-FR";
 const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(loc()) : "");
@@ -164,14 +166,26 @@ function toast(msg, bad) {
   box.append(n);
   setTimeout(() => n.remove(), 6000);
 }
+const PAGE = 100;
+let WAITING = 0;
+// Une barre en haut de l'écran dès qu'une réponse tarde : sinon la page semble figée.
+function waiting(delta) {
+  WAITING += delta;
+  if (WAITING === 1 && delta > 0) setTimeout(() => { if (WAITING) document.body.classList.add("busy"); }, 250);
+  if (!WAITING) document.body.classList.remove("busy");
+}
 async function api(path, opts = {}) {
   const headers = { Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (SESSION && SESSION.csrf) headers["X-CSRF-Token"] = SESSION.csrf;
-  const res = await fetch("/api" + path, {
-    method: opts.method || "GET", headers, credentials: "same-origin",
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
+  waiting(1);
+  let res;
+  try {
+    res = await fetch("/api" + path, {
+      method: opts.method || "GET", headers, credentials: "same-origin",
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } finally { waiting(-1); }
   if (res.status === 401 && !opts.quiet) { SESSION = null; await boot(); throw new Error("auth"); }
   if (!res.ok) {
     let detail = res.statusText;
@@ -213,8 +227,18 @@ const ROUTES = [...NAV.map((r) => r[0]), "settings"];
 const route = () => (location.hash.replace("#/", "") || "overview").split("?")[0];
 let BADGES = {};
 
+// « 1–100 sur 22 620 » et les flèches ; sans total (journal), on sait seulement s'il y a une suite.
+function pager(offset, shown, total, more, go) {
+  const arrow = (label, icon, off, to) => h("button", { class: "icon", disabled: off, "aria-label": label, title: label, onclick: () => go(to) }, ic(icon));
+  const range = shown ? fmtNum(offset + 1) + "–" + fmtNum(offset + shown) : "";
+  return h("div", { class: "pager" },
+    h("span", { class: "muted small" }, total === null ? range : range + " " + t("page_of") + " " + fmtNum(total)),
+    offset > 0 || more ? h("span", { class: "row" }, arrow(t("page_prev"), "chevron_left", offset === 0, Math.max(0, offset - PAGE)), arrow(t("page_next"), "chevron_right", !more, offset + PAGE)) : null);
+}
+
 function shell(module, content) {
   const cur = route();
+  if (module !== (ROUTES.includes(cur) ? cur : "overview")) return; // réponse arrivée après un changement de page
   const root = document.getElementById("app");
   const small = localStorage.getItem("sc_menu") === "reduit";
   const link = ([id, icon]) => h("a", { class: "sidebar-link m-" + id, href: "#/" + id, "aria-current": id === cur ? "page" : null, title: small ? t(id) : null },
@@ -376,15 +400,17 @@ async function viewExplorer() {
   await loadChildren(cur.id, "", treeRoot);
 }
 // Liste à plat des fichiers archivables (ou plus anciens que l'âge choisi).
-async function drawOld(libId, years, host) {
-  host.replaceChildren(h("p", { class: "muted" }, t("loading")));
-  const d = await api("/old?library_id=" + libId + "&years=" + years);
-  const redraw = () => drawOld(libId, years, host);
+async function drawOld(libId, years, host, offset = 0) {
+  if (!host.childElementCount) host.replaceChildren(h("p", { class: "muted" }, t("loading")));
+  const d = await api("/old?library_id=" + libId + "&years=" + years + "&offset=" + offset + "&limit=" + PAGE);
+  const redraw = () => drawOld(libId, years, host, offset);
+  if (!d.items.length && offset) return drawOld(libId, years, host, 0);
   if (!d.items.length) { host.replaceChildren(h("p", { class: "muted" }, t("old_none"))); return; }
+  const go = safe(async (to) => { await drawOld(libId, years, host, to); host.scrollIntoView({ block: "nearest" }); });
   const outside = d.total - d.eligible;
   host.replaceChildren(
     h("p", { class: "muted" }, fmtNum(d.total) + " " + t("old_of") + " · " + fmtSize(d.bytes)
-      + (outside ? " · " + fmtNum(outside) + " " + t("old_outside") : "") + (d.total > d.items.length ? " · " + t("old_first") : "")),
+      + (outside ? " · " + fmtNum(outside) + " " + t("old_outside") : "")),
     tableOf([t("path"), t("modified"), t("size"), t("status"), ""], d.items.map((it) => {
       const i = it.path.lastIndexOf("/");
       const more = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name,
@@ -392,15 +418,35 @@ async function drawOld(libId, years, host) {
       return h("tr", { oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, redraw); } },
         h("td", {}, h("div", { class: "pathcell" }, i >= 0 ? h("span", { class: "dir" }, it.path.slice(0, i + 1)) : null, h("strong", {}, it.name))),
         h("td", {}, fmtDate(it.modified)), h("td", { class: "num" }, fmtSize(it.size)), h("td", {}, badge(it)), h("td", { class: "num" }, more));
-    }), [2]));
+    }), [2]),
+    pager(offset, d.items.length, d.total, offset + d.items.length < d.total, go));
 }
-async function loadChildren(libId, path, ul) {
+const treeUrl = (libId, path, offset, limit) => "/tree?library_id=" + libId + "&path=" + encodeURIComponent(path)
+  + "&years=" + (Number(sessionStorage.getItem("sc_years")) || 0) + "&offset=" + offset + "&limit=" + limit;
+const childCount = (ul) => ul.querySelectorAll(":scope > li[role=treeitem]").length;
+async function loadChildren(libId, path, ul, want = 0) {
   ul.replaceChildren(h("li", { class: "muted", style: null }, h("div", { class: "node" }, t("loading"))));
   let data;
-  try { data = await api("/tree?library_id=" + libId + "&path=" + encodeURIComponent(path) + "&years=" + (Number(sessionStorage.getItem("sc_years")) || 0)); } catch (e) { ul.replaceChildren(h("li", { class: "b-bad" }, e.message)); return; }
+  try { data = await api(treeUrl(libId, path, 0, Math.min(2000, Math.max(PAGE, want)))); } catch (e) { ul.replaceChildren(h("li", { class: "b-bad" }, e.message)); return; }
   ul.replaceChildren();
   if (!data.items.length) ul.append(h("li", { class: "muted", role: "none" }, h("div", { class: "node" }, t("folder_empty"))));
   for (const it of data.items) ul.append(treeNode(libId, it));
+  moreRow(libId, path, ul, data.total);
+}
+// Ligne « Afficher la suite » en bas d'un dossier qui a plus d'éléments que ceux affichés.
+function moreRow(libId, path, ul, total) {
+  const shown = childCount(ul);
+  if (shown >= total) return;
+  const row = h("li", { role: "none" });
+  const btn = h("button", { onclick: safe(async () => {
+    btn.disabled = true;
+    const d = await api(treeUrl(libId, path, shown, PAGE));
+    row.remove();
+    for (const it of d.items) ul.append(treeNode(libId, it));
+    if (d.items.length) moreRow(libId, path, ul, d.total);
+  }) }, ic("expand_more", "sm"), t("more_left"));
+  row.append(h("div", { class: "node-more" }, btn, h("span", { class: "muted small" }, fmtNum(shown) + " " + t("page_of") + " " + fmtNum(total))));
+  ul.append(row);
 }
 function badge(it) {
   const cls = { active: "b-active", archivable: "b-archivable", pinned: "b-pinned", archived: "b-archived", stub: "b-archived" }[it.status];
@@ -419,7 +465,7 @@ function treeNode(libId, it) {
       li.setAttribute("aria-expanded", String(!open)); arrow.textContent = open ? "chevron_right" : "expand_more";
       childUl.hidden = open; if (!open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl); } }, arrow);
   const extra = it.folder && it.old_files ? h("span", { class: "old-pill" }, it.old_files + " " + (it.old_files > 1 ? t("old_files") : "ancien") + " · " + fmtSize(it.old_bytes)) : null;
-  const reload = () => loadChildren(libId, it.path.split("/").slice(0, -1).join("/"), li.parentElement);
+  const reload = () => loadChildren(libId, it.path.split("/").slice(0, -1).join("/"), li.parentElement, childCount(li.parentElement));
   const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, retFr(it.retention_rule)) : null;
   const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, reload); } }, ic("more_horiz"));
   const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, reload); } },
@@ -496,11 +542,9 @@ async function viewCatalog() {
   const drawTabs = () => tabsHost.replaceChildren(tabBar(tabs, state, (id) => { state = id; sessionStorage.setItem("sc_cat_state", id); offset = 0; drawTabs(); load(); }));
   const load = safe(async () => {
     sessionStorage.setItem("sc_q", q.value);
-    const d = await api("/catalog?q=" + encodeURIComponent(q.value) + "&state=" + state + "&offset=" + offset + "&limit=100");
-    const prev = h("button", { disabled: offset === 0, "aria-label": "‹", onclick: () => { offset = Math.max(0, offset - 100); load(); } }, ic("chevron_left", "sm"));
-    const next = h("button", { disabled: offset + 100 >= d.total, "aria-label": "›", onclick: () => { offset += 100; load(); } }, ic("chevron_right", "sm"));
+    const d = await api("/catalog?q=" + encodeURIComponent(q.value) + "&state=" + state + "&offset=" + offset + "&limit=" + PAGE);
     out.replaceChildren(d.items.length ? tableOf([t("path"), t("size"), t("modified"), t("state"), "Archivé le", ""], d.items.map(catalogRow), [1]) : h("p", { class: "muted" }, t("none")),
-      h("div", { class: "row spread", style: null }, h("span", { class: "muted small" }, fmtCount(d.total)), d.total > 100 ? h("span", { class: "row" }, prev, next) : null));
+      pager(offset, d.items.length, d.total, offset + d.items.length < d.total, (to) => { offset = to; load(); }));
   });
   q.addEventListener("input", () => { offset = 0; clearTimeout(q._t); q._t = setTimeout(load, 250); });
   shell("catalog", [pageHead(t("catalog"), t("sub_catalog")), h("div", { class: "toolbar" }, tabsHost, search.node), out]);
@@ -526,13 +570,18 @@ function drawJournal(host) {
   const act = h("select", { "aria-label": t("action") }, [["", t("all_actions")], ["event", t("events")], ["detected", actionLabel("detected")], ["copied", actionLabel("copied")], ["verified", actionLabel("verified")], ["deleted", actionLabel("deleted")], ["stub_created", actionLabel("stub_created")], ["restored", actionLabel("restored")], ["no_stub", actionLabel("no_stub")], ["skipped", t("skipped")], ["error", actionLabel("error")]].map(([v, l]) => h("option", { value: v }, l)));
   const out = h("div", {});
   const kind = (a) => (a === "error" || a === "event:login_failed" || a === "nas_missing" ? "b-bad" : a.startsWith("skipped") || a === "nas_modified" ? "b-archivable" : a.startsWith("event:") ? "b-archived" : "b-ok");
+  let offset = 0;
   const load = safe(async () => {
-    const rows = await api("/journal?limit=300&action=" + act.value + "&q=" + encodeURIComponent(q.value));
+    // une ligne de plus que la page : elle dit s'il y a une suite
+    const found = await api("/journal?limit=" + (PAGE + 1) + "&offset=" + offset + "&action=" + act.value + "&q=" + encodeURIComponent(q.value));
+    const rows = found.slice(0, PAGE);
     out.replaceChildren(rows.length ? tableOf([t("when"), t("run"), t("action"), t("path"), t("size")], rows.map((r) => h("tr", { class: r.action.startsWith("event:") ? "is-event" : "" },
       h("td", {}, fmtDateTime(r.ts)), h("td", {}, r.run != null ? "#" + r.run : ""), h("td", {}, h("span", { class: "badge " + kind(r.action) }, actionLabel(r.action))),
-      h("td", {}, h("div", { class: "pathcell" }, r.path || ""), r.detail ? h("div", { class: "muted small" }, r.action === "event:run_finished" ? runDetail(r.detail) : r.detail) : null), h("td", { class: "num" }, r.size != null ? fmtSize(r.size) : ""))), [4]) : h("p", { class: "muted" }, t("none")));
+      h("td", {}, h("div", { class: "pathcell" }, r.path || ""), r.detail ? h("div", { class: "muted small" }, r.action === "event:run_finished" ? runDetail(r.detail) : r.detail) : null), h("td", { class: "num" }, r.size != null ? fmtSize(r.size) : ""))), [4]) : h("p", { class: "muted" }, t("none")),
+      pager(offset, rows.length, null, found.length > PAGE, (to) => { offset = to; load(); }));
   });
-  q.addEventListener("input", () => { clearTimeout(q._t); q._t = setTimeout(load, 250); }); act.addEventListener("change", load);
+  const restart = () => { offset = 0; load(); };
+  q.addEventListener("input", () => { clearTimeout(q._t); q._t = setTimeout(restart, 250); }); act.addEventListener("change", restart);
   host.replaceChildren(h("div", { class: "toolbar" }, h("div", { class: "row" }, search.node, act),
     h("button", { onclick: safe(async () => { const v = await api("/journal/verify"); toast(v.message + " (" + fmtNum(v.lines) + ")", !v.ok); }) }, ic("verified_user", "sm"), t("verify"))), out);
   load();
@@ -571,8 +620,11 @@ async function viewRules() {
 
 // ------------------------------------------------------------------ plan
 async function viewPlan() {
-  const p = await api("/plan");
-  const rows = p.items.length ? tableOf([t("library"), t("path"), t("size"), t("modified"), t("retention")], p.items.map((i) => h("tr", {}, h("td", {}, i.library), h("td", {}, h("div", { class: "pathcell" }, i.path)), h("td", { class: "num" }, fmtSize(i.size)), h("td", {}, fmtDate(i.modified)), h("td", { class: "muted" }, i.rule))), [2]) : h("p", { class: "muted" }, t("none"));
+  const p = await api("/plan?limit=" + PAGE);
+  const rows = h("div", {});
+  const drawRows = (d) => rows.replaceChildren(d.items.length ? tableOf([t("library"), t("path"), t("size"), t("modified"), t("retention")], d.items.map((i) => h("tr", {}, h("td", {}, i.library), h("td", {}, h("div", { class: "pathcell" }, i.path)), h("td", { class: "num" }, fmtSize(i.size)), h("td", {}, fmtDate(i.modified)), h("td", { class: "muted" }, i.rule))), [2]) : h("p", { class: "muted" }, t("none")),
+    pager(d.offset, d.items.length, d.count, d.offset + d.items.length < d.count, safe(async (to) => { drawRows(await api("/plan?limit=" + PAGE + "&offset=" + to)); rows.scrollIntoView({ block: "nearest" }); })));
+  drawRows(p);
   const confirmBtn = h("button", { class: "primary", disabled: !p.deletions_allowed || p.confirmed || p.count === 0, onclick: safe(async () => {
     const pw = await promptDialog(t("plan_confirm"), t("plan_confirm_help"), "", "password");
     if (pw) { await api("/confirm-deletions", { method: "POST", body: { plan_id: p.plan_id, password: pw } }); toast(t("confirmed")); render(); } }) }, ic("lock_open", "sm"), t("plan_confirm"));

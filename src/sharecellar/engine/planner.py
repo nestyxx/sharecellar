@@ -5,13 +5,13 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from ..auditlog import SKIP_REASONS
 from ..config import AppConfig
 from ..db import Database
-from ..util import GlobSet, Retention, human_size, parse_iso, utcnow
+from ..util import GlobSet, Retention, human_size, iso, parse_iso, utcnow
 from .inventory import Library
 
 
@@ -45,13 +45,13 @@ class RuleSet:
         return rs
 
     def pinned_by(self, path: str) -> str | None:
-        for a in ancestors(path):
+        for a in ancestors(path) if self.never else ():
             if a in self.never:
                 return a or "/"
         return None
 
     def retention_for(self, path: str) -> tuple[str, str] | None:
-        for a in ancestors(path):
+        for a in ancestors(path) if self.retention else ():
             if a in self.retention:
                 return a or "/", self.retention[a]
         return None
@@ -116,12 +116,11 @@ def iter_candidates(
     tally: PlanResult | None = None,
     include_pinned: bool = False,
     older_than: Retention | None = None,
-    under: str = "",
 ) -> Iterator[Candidate]:
     """Yield files old enough to archive. Exclusion reasons are counted into ``tally``.
 
     ``older_than`` replaces every retention rule by one age: a read-only view for the explorer,
-    never used by a run. ``under`` limits the walk to one folder.
+    never used by a run.
     """
     now = now or utcnow()
     rules = RuleSet.load(db, lib.id)
@@ -157,9 +156,14 @@ def iter_candidates(
             tally.skipped_bytes[reason] += size
 
     where, params = "library_id=? AND is_folder=0 AND is_root=0", [lib.id]
-    if under:
-        where += " AND path>=? AND path<?"
-        params += [under + "/", under + "0"]
+    # Let SQLite drop what no rule could take yet (most of a library). The bound follows the
+    # shortest duration in force, with a margin; the exact test below still decides.
+    ages = [older_than] if older_than else [cfg.retention_for(lib.site_cfg, lib.lib_cfg)]
+    if not older_than:
+        ages += [Retention.parse(v) for v in rules.retention.values()]
+    bound = max(a.cutoff(now) for a in ages) + timedelta(days=2)
+    where += " AND (is_stub=1 OR modified IS NULL OR modified<?)"
+    params.append(iso(bound))
     rows = db.query(f"SELECT * FROM items WHERE {where} ORDER BY modified ASC, item_id ASC", params)
     for r in rows:
         size, path = int(r["size"] or 0), r["path"]
