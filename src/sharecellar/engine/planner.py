@@ -183,6 +183,9 @@ def iter_candidates(
         ra = restored_ids.get(r["item_id"]) or restored.get(path)
         if ra is not None and ra >= limit:
             continue  # restored on purpose: the retention clock restarts at the restore date
+        if not lib.lib_cfg.selects(path):
+            skip("outside_selection", size)
+            continue
         pin = rules.pinned_by(path)
         if pin and not include_pinned:
             skip("pinned", size)
@@ -254,6 +257,8 @@ def item_status(
         return {"status": "pinned", "pinned_by": pin}
     if row["is_folder"]:
         return {"status": "active"}
+    if not lib.lib_cfg.selects(path):
+        return {"status": "active", "rule": SKIP_REASONS["fr"]["outside_selection"]}
     modified = parse_iso(row["modified"])
     retention, rule_txt = effective_retention(cfg, lib, rules, path)
     if modified is None:

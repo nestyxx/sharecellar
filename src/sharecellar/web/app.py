@@ -208,6 +208,7 @@ def create_app(svc: Service) -> FastAPI:
                          "enabled": bool(site_cfg and site_cfg.enabled), "configured": found is not None,
                          "path": "/" + "/".join(cfg.archive_parts(site_cfg, lib_cfg)) if found else None,
                          "retention": (lib_cfg.retention or site_cfg.retention or cfg.defaults.retention) if found else None,
+                         "only": lib_cfg.only if found else [],
                          "archived_files": arch["n"], "archived_bytes": arch["b"],
                          "last_sync": r["last_sync"], "quota_used": r["quota_used"],
                          "quota_total": r["quota_total"],
@@ -534,6 +535,8 @@ def create_app(svc: Service) -> FastAPI:
             "plan_id": pid, "count": len(result.candidates), "bytes": result.total_bytes,
             "human": human_size(result.total_bytes),
             "skipped": dict(result.skipped),
+            "only": [{"library": lib.name, "folders": lib.lib_cfg.only}
+                     for lib in svc.configured_libraries() if lib.site_cfg.enabled and lib.lib_cfg.only],
             "mode": cfg.effective_mode, "deletions_allowed": cfg.deletions_allowed,
             "confirmed": not approval.unconfirmed(cfg, svc.db, svc.plan_scope(pid)),
             "offset": offset,

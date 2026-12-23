@@ -68,6 +68,7 @@ class Views:
             utcnow().strftime("%Y-%m-%dT%H"),  # files get old as time passes
             str(cfg.retention_for(lib.site_cfg, lib.lib_cfg)),
             tuple(lib.lib_cfg.exclude),
+            tuple(lib.lib_cfg.only),
             cfg.defaults.min_size_bytes,
             cfg.defaults.max_file_size_gb,
         )

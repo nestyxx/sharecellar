@@ -133,6 +133,12 @@ def _check_folder(v: str | None) -> str | None:
     return "/".join(parts)
 
 
+def within(path: str, folders: list[str]) -> bool:
+    """True when ``path`` is one of ``folders`` or lies inside one (SharePoint ignores case)."""
+    p = path.strip("/").casefold()
+    return any(p == f or p.startswith(f + "/") for f in (x.casefold() for x in folders))
+
+
 class LibraryConfig(_Base):
     name: str
     retention: str | None = None
@@ -141,11 +147,24 @@ class LibraryConfig(_Base):
     # default library ("Documents"), a sub-folder named after the library for any other one. The path
     # depends only on this library, never on how many are configured.
     folder: str | None = None
+    # Only these SharePoint folders are archived (empty: the whole library). A limit, never an
+    # addition: retention, pins and exclusions still apply inside them.
+    only: list[str] = Field(default_factory=list)
 
     @field_validator("folder")
     @classmethod
     def _v_folder(cls, v: str | None) -> str | None:
         return _check_folder(v)
+
+    @field_validator("only")
+    @classmethod
+    def _v_only(cls, v: list[str]) -> list[str]:
+        paths = (str(x).replace("\\", "/").split("/") for x in v)
+        cleaned = ("/".join(p.strip() for p in parts if p.strip()) for parts in paths)
+        return [x for x in dict.fromkeys(cleaned) if x]
+
+    def selects(self, path: str) -> bool:
+        return not self.only or within(path, self.only)
 
     @field_validator("retention")
     @classmethod

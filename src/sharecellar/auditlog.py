@@ -83,7 +83,8 @@ SKIP_REASONS: dict[str, dict[str, str]] = {
            "no_longer_eligible": "plus assez ancien", "no_remote_hash": "pas d'empreinte côté SharePoint",
            "excluded_glob": "exclu par un motif", "below_min_size": "trop petit", "above_max_size": "trop volumineux",
            "no_modified_date": "sans date de modification", "stub": "raccourci laissé par ShareCellar", "not_a_file": "ce n'est pas un fichier",
-           "retention_label_unreadable": "étiquette de rétention illisible"},
+           "retention_label_unreadable": "étiquette de rétention illisible",
+           "outside_selection": "hors des dossiers retenus"},
 }  # fmt: skip
 TRIGGERS = {
     "fr": {

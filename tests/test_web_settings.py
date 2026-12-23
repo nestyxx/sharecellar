@@ -128,3 +128,23 @@ def test_logs_endpoints(ui):
     assert txt.status_code == 200 and "ShareCellar" in txt.text
     for evil in ("../../etc/passwd", "..\\x.log", "runs/../../x.log", "/etc/passwd", "a.txt"):
         assert client.get("/api/logs/file", params={"name": evil}).status_code in (400, 404, 422)
+
+
+def test_folder_selection_is_saved_shown_and_checked(ui):
+    client, svc, _ = ui
+    body = {
+        "url": SITE,
+        "enabled": True,
+        "libraries": [{"name": "Documents", "only": ["clients", "Nulle part"]}],
+    }
+    pv = client.post("/api/settings/preview", json=body).json()
+    assert pv["ok"] and pv["missing"] == ["Nulle part"]
+    assert client.put("/api/settings/sites", json=body).status_code == 200
+    assert client.get("/api/settings").json()["sites"][0]["libraries"][0]["only"] == [
+        "clients",
+        "Nulle part",
+    ]
+    assert client.get("/api/overview").json()["libraries"][0]["only"] == ["clients", "Nulle part"]
+    assert client.get("/api/plan").json()["only"] == [
+        {"library": "Documents", "folders": ["clients", "Nulle part"]}
+    ]

@@ -61,6 +61,9 @@ const I18N = {
     site_url_hint: "Par exemple https://contoso.sharepoint.com/sites/Compta", find_site: "Rechercher le site", pick_libs: "Bibliothèques à archiver",
     nas_folder: "Dossier sur le NAS", nas_auto: "Dossier au nom du site (automatique)", nas_sub: "Dossier avec un autre nom",
     nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Comme le site",
+    only_label: "Archiver seulement ces dossiers", only_hint: "Un dossier par ligne, comme dans SharePoint (ex. Comptabilité/2019). Vide : toute la bibliothèque.", only_short: "Limité à", only_missing: "Introuvable dans l'inventaire, rien n'y sera archivé :",
+    plan_only: "Archivage limité à certains dossiers", bins: "Corbeilles SharePoint", bin1: "Corbeille du site", bin2: "2e niveau",
+    bins_hint: "Les vider libère de la place, mais ce qui en sort n'est plus récupérable depuis SharePoint. Le 2e niveau est réservé aux administrateurs du site.",
     exclusions: "Exclusions (une par ligne, ex. **/Modèles/**)", will_land: "Les fichiers seront rangés dans", site_paused: "En pause", site_active: "Actif",
     confirm_remove_site: "Retirer ce site de la configuration ? Aucun fichier n'est supprimé.", remove: "Retirer", paused_help: "Un site en pause n'est ni synchronisé ni archivé.",
     default_retention: "Rétention par défaut", retention_hint: "Durée sans modification avant archivage.", schedule: "Planification", custom: "Personnalisée",
@@ -105,7 +108,7 @@ function searchField(attrs) {
 const retFr = (v) => { const m = /^(\d+)\s*([ymd])$/i.exec(v || ""); return m ? m[1] + " " + ({ y: +m[1] > 1 ? "ans" : "an", m: "mois", d: +m[1] > 1 ? "jours" : "jour" })[m[2].toLowerCase()] : (v || "—"); };
 const SKIP_FR = { pinned: "épinglé", checked_out: "extrait (en cours de modification)", modified_during_archive: "modifié pendant l'archivage", modified_since_detection: "modifié depuis la détection",
   retention_label: "étiquette de rétention", retention_label_unreadable: "étiquette illisible", gone: "disparu de SharePoint", no_longer_eligible: "plus assez ancien", no_remote_hash: "sans empreinte SharePoint",
-  excluded_glob: "exclu par un motif", below_min_size: "trop petit", above_max_size: "trop volumineux", no_modified_date: "sans date de modification", stub: "raccourci ShareCellar", not_a_file: "pas un fichier" };
+  outside_selection: "hors des dossiers retenus", excluded_glob: "exclu par un motif", below_min_size: "trop petit", above_max_size: "trop volumineux", no_modified_date: "sans date de modification", stub: "raccourci ShareCellar", not_a_file: "pas un fichier" };
 const skipLabel = (k) => SKIP_FR[k] || k;
 const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)] || a.slice(6)) : a.startsWith("skipped:") ? "ignoré : " + skipLabel(a.slice(8)) : ACTION_LABEL.fr[a] || a);
 
@@ -343,16 +346,25 @@ async function viewOverview() {
         const pct = l.quota_total ? Math.min(100, (100 * l.quota_used) / l.quota_total) : 0;
         const bar = h("div", { class: "bar", role: "img", "aria-label": pct.toFixed(1) + " %" }, h("span", {})); bar.firstChild.style.width = Math.max(pct, 0.5) + "%";
         return h("div", { class: "lib", style: null },
-          h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtCount(l.files))),
+          h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtCount(l.files)), onlyLine(l)),
           h("div", {}, h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(o, l.path || "/")), l.quota_total ? [bar, h("div", { class: "muted small" }, fmtSize(l.quota_used) + " / " + fmtSize(l.quota_total))] : null),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.retention))),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived_files)), h("span", { class: "muted" }, " · " + fmtSize(l.archived_bytes))));
       }),
+      binsRow(s.url),
       h("div", { class: "site-head small muted" }, ic("sync", "sm"), l0(s).last_sync ? t("last_sync") + " : " + fmtDateTime(l0(s).last_sync) : t("never_synced"))))) :
       callout("", "info", t("explorer_empty"), " ", h("a", { href: "#/settings" }, t("settings"))),
     sectionTitle(t("recent_runs")), runsTable(o.runs),
     o.jobs.length ? [sectionTitle(t("jobs")), jobsTable(o.jobs)] : null,
   ]);
+}
+const onlyLine = (l) => (l.only && l.only.length ? h("div", { class: "small only" }, ic("filter_alt", "sm"), t("only_short") + " : " + l.only.map((f) => "/" + f).join(", ")) : null);
+// Les deux corbeilles d'un site : de simples liens, chacun y agit avec ses propres droits SharePoint.
+function binsRow(siteUrl) {
+  const link = (page, label, icon) => h("a", { class: "btn", href: siteUrl.replace(/\/+$/, "") + "/_layouts/15/" + page, target: "_blank", rel: "noopener noreferrer" }, ic(icon, "sm"), label);
+  return h("div", { class: "bins" }, h("div", { class: "row" }, h("strong", { class: "small" }, t("bins")),
+    link("RecycleBin.aspx", t("bin1"), "delete"), link("AdminRecycleBin.aspx?view=5", t("bin2"), "delete_forever")),
+    h("div", { class: "muted small" }, t("bins_hint")));
 }
 const scheduleLabel = (cron) => { const known = SCHEDULES.find(([v]) => v === cron); return known ? t(known[1]) : "cron " + cron; };
 const l0 = (s) => s.libs.reduce((a, b) => ((a.last_sync || "") >= (b.last_sync || "") ? a : b), s.libs[0]);
@@ -628,6 +640,7 @@ async function viewPlan() {
     if (pw) { await api("/confirm-deletions", { method: "POST", body: { plan_id: p.plan_id, password: pw } }); toast(t("confirmed")); render(); } }) }, ic("lock_open", "sm"), t("plan_confirm"));
   shell("plan", [pageHead(t("plan_title"), t("sub_plan"), confirmBtn, p.confirmed ? h("button", { onclick: safe(async () => { await api("/revoke-deletions", { method: "POST" }); render(); }) }, ic("lock", "sm"), t("revoke")) : null),
     !p.deletions_allowed ? callout("warn", "lock", t("deletions_blocked")) : null,
+    p.only.length ? callout("", "filter_alt", t("plan_only") + " — " + p.only.map((o) => o.library + " : " + o.folders.map((f) => "/" + f).join(", ")).join(" ; ")) : null,
     h("div", { class: "grid" },
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "Fichiers à archiver"), h("div", { class: "val" }, fmtNum(p.count)), h("div", { class: "sub" }, p.human)),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "Référence du plan"), h("div", { class: "val mono" }, p.plan_id.slice(0, 10)), h("div", { class: "sub" }, p.confirmed ? t("confirmed") : t("not_confirmed")))),
@@ -663,14 +676,14 @@ function settingsSources(S, host) {
       h("button", { class: "icon danger", disabled: !S.editable, title: t("remove"), "aria-label": t("remove") + " " + s.name, onclick: safe(async () => {
         if (await confirmDialog(t("confirm_remove_site"), h("p", { class: "muted" }, s.name), t("remove"))) { await api("/settings/sites?url=" + encodeURIComponent(s.url), { method: "DELETE" }); toast(t("saved")); render(); } }) }, ic("delete"))),
     s.libraries.map((l) => h("div", { class: "lib" },
-      h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtCount(l.files) : t("never_synced"))),
+      h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtCount(l.files) : t("never_synced")), onlyLine(l)),
       h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(S, l.path)),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.effective_retention))),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived || 0))))))))
     : callout("", "info", t("explorer_empty")));
 }
 const siteBody = (s, over = {}) => ({ url: s.url, label: s.label || null, enabled: s.enabled, folder: s.folder, retention: s.retention, shortcuts: s.shortcuts,
-  libraries: s.libraries.map((l) => ({ name: l.name, retention: l.retention, exclude: l.exclude || [], folder: l.folder })), ...over });
+  libraries: s.libraries.map((l) => ({ name: l.name, retention: l.retention, exclude: l.exclude || [], folder: l.folder, only: l.only || [] })), ...over });
 
 async function siteDialog(S, existing) {
   const body = h("div", {});
@@ -707,17 +720,20 @@ async function siteDialog(S, existing) {
       const ret = ageSelect({ "aria-label": t("retention") + " " + n }, (h0 && h0.retention) || "", t("retention_inherit"));
       const fol = h("input", { value: (h0 && h0.folder) || "", autocomplete: "off", "aria-label": t("lib_folder") + " " + n });
       const exc = h("textarea", { rows: "2", "aria-label": t("exclusions") + " " + n }, (h0 && h0.exclude ? h0.exclude : []).join("\n"));
-      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field" }, h("label", {}, t("exclusions")), exc));
+      const only = h("textarea", { rows: "2", "aria-label": t("only_label") + " " + n }, (h0 && h0.only ? h0.only : []).join("\n"));
+      only.addEventListener("input", () => refreshPreview());
+      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("only_label")), only, h("div", { class: "hint" }, t("only_hint"))), h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field" }, h("label", {}, t("exclusions")), exc));
       opts.hidden = !on.checked;
       on.addEventListener("change", () => { opts.hidden = !on.checked; refreshPreview(); });
-      return { n, on, ret, fol, exc, node: h("div", { class: "libpick" }, h("div", { class: "row" }, h("label", { class: "check" }, on, ic("folder_open", "sm"), h("strong", {}, n))), opts) };
+      return { n, on, ret, fol, exc, only, node: h("div", { class: "libpick" }, h("div", { class: "row" }, h("label", { class: "check" }, on, ic("folder_open", "sm"), h("strong", {}, n))), opts) };
     });
     const previewBox = h("div", { class: "preview" });
+    const lines = (area) => area.value.split("\n").map((x) => x.trim()).filter(Boolean);
     const collect = () => ({
       url: state.found ? state.found.url : existing.url, label: label.value.trim() || null, enabled: existing ? existing.enabled : true,
       folder: folderMode.value === "auto" ? null : folderName.value.trim() || null, retention: siteRet.value || null,
       shortcuts: siteShort.value === "" ? null : siteShort.value === "yes",
-      libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value || null, folder: r.fol.value.trim() || null, exclude: r.exc.value.split("\n").map((x) => x.trim()).filter(Boolean) })),
+      libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value || null, folder: r.fol.value.trim() || null, exclude: lines(r.exc), only: lines(r.only) })),
     });
     let timer = null;
     const refreshPreview = () => {
@@ -729,7 +745,7 @@ async function siteDialog(S, existing) {
         try {
           const r = await api("/settings/preview", { method: "POST", body: b });
           previewBox.className = "preview" + (r.ok ? "" : " bad");
-          previewBox.replaceChildren(...(r.ok ? [h("strong", {}, t("will_land")), ...r.paths.map((p) => h("div", { class: "route" }, ic("arrow_forward", "sm"), (r.paths.length > 1 ? p.library + "  →  " : "") + unc(S, p.path)))] : [r.error]));
+          previewBox.replaceChildren(...(r.ok ? [h("strong", {}, t("will_land")), ...r.paths.map((p) => h("div", { class: "route" }, ic("arrow_forward", "sm"), (r.paths.length > 1 ? p.library + "  →  " : "") + unc(S, p.path))), (r.missing || []).length ? h("div", { class: "warn-line" }, ic("warning", "sm"), t("only_missing") + " " + r.missing.join(", ")) : null].filter(Boolean) : [r.error]));
         } catch (e) { previewBox.className = "preview bad"; previewBox.textContent = e.message; }
       }, 200);
     };

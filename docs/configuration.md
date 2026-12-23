@@ -35,7 +35,9 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 | `sites[].folder` | fin de l'adresse du site | Nom du dossier du site sur le NAS (`/sites/Compta` → `Compta`). Chaque site a toujours son propre dossier ; à choisir avant le premier archivage |
 | `sites[].retention` | — | Défaut du site |
 | `sites[].shortcuts` | `stub.enabled` | Raccourci pour ce site : `true` ou `false` |
-| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `folder` (sous-dossier du site ; par défaut aucun pour « Documents », le nom de la bibliothèque pour les autres) |
+| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `only` (n'archiver que ces dossiers), `folder` (sous-dossier du site ; par défaut aucun pour « Documents », le nom de la bibliothèque pour les autres) |
+
+**Essayer sur un dossier** (`only`, ou « Archiver seulement ces dossiers » dans Paramètres) : rien en dehors de ces dossiers n'est copié ni supprimé, y compris par « Archiver maintenant » et pour les copies faites avant la limite. La rétention, les épinglages et les exclusions s'appliquent à l'intérieur. Élargir la sélection redemande une autorisation des suppressions. Un nom mal tapé n'archive rien : l'interface le signale.
 
 Priorité de la rétention : **règle de dossier (interface) > bibliothèque > site > défaut**.
 

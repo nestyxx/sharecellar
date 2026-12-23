@@ -69,6 +69,7 @@ sites:
       - name: Documents
         retention: 5y                # rétention propre à la bibliothèque (facultatif)
         exclude: ["**/Modèles/**", "*.one"]
+        # only: ["Comptabilité/2019", "Dossiers clos"]   # n'archiver QUE ces dossiers (vide : toute la bibliothèque)
         # folder: Docs               # sous-dossier facultatif (par défaut : aucun pour « Documents », le nom pour les autres)
   # Un second site : il a lui aussi son propre dossier (ici « Direction »).
   # - url: https://CONTOSO.sharepoint.com/sites/Direction

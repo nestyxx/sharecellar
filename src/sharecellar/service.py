@@ -188,8 +188,8 @@ class Service:
             (pid, iso(utcnow()), len(result.candidates), result.total_bytes),
         )
         scope = {
-            approval.library_key(lib.site_url, lib.name): str(
-                self.cfg.retention_for(lib.site_cfg, lib.lib_cfg)
+            approval.library_key(lib.site_url, lib.name): approval.scope_entry(
+                self.cfg, lib.site_cfg, lib.lib_cfg
             )
             for lib in libs
         }
@@ -213,7 +213,7 @@ class Service:
         return out
 
     # ------------------------------------------------------------ confirmation
-    def plan_scope(self, plan_id: str) -> dict[str, str]:
+    def plan_scope(self, plan_id: str) -> dict[str, Any]:
         row = self.db.one("SELECT scope FROM plans WHERE id=?", (plan_id,))
         return json.loads(row["scope"] or "{}") if row else {}
 

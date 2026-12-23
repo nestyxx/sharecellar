@@ -2,7 +2,11 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
-## [Non publié]
+## [0.7.0] - 2026-12-23
+
+### Ajouté
+- **Archiver seulement certains dossiers** (Paramètres, ou `only` dans la configuration) : pour essayer sur un dossier avant d'ouvrir à toute la bibliothèque. La limite est revérifiée juste avant chaque suppression, et l'élargir redemande une autorisation.
+- **Corbeilles SharePoint** : accès direct aux deux corbeilles de chaque site depuis la vue d'ensemble.
 
 ## [0.6.2] - 2026-12-23
 

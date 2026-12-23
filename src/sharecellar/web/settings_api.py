@@ -29,6 +29,7 @@ class LibraryBody(BaseModel):
     retention: str | None = None
     exclude: list[str] = Field(default_factory=list, max_length=100)
     folder: str | None = Field(default=None, max_length=300)
+    only: list[str] = Field(default_factory=list, max_length=100)
 
 
 class SiteBody(BaseModel):
@@ -109,7 +110,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
                 st = stats.get((s.url.lower(), lb.name.lower()), {})
                 parts = cfg.archive_parts(s, lb)
                 libs.append({
-                    "name": lb.name, "retention": lb.retention, "exclude": lb.exclude, "folder": lb.folder,
+                    "name": lb.name, "retention": lb.retention, "exclude": lb.exclude, "folder": lb.folder, "only": lb.only,
                     "path": "/" + "/".join(parts), "effective_retention": lb.retention or s.retention or cfg.defaults.retention,
                     **st,
                 })  # fmt: skip
@@ -171,6 +172,18 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
             "libraries": libs,
         }
 
+    def unknown_folders(url: str, library: str, folders: list[str]) -> list[str]:
+        """Selected folders that the inventory does not know (a typo would archive nothing)."""
+        row = svc.db.one(
+            "SELECT id FROM libraries WHERE lower(site_url)=? AND lower(name)=?",
+            (url.rstrip("/").lower(), library.lower()),
+        )
+        if not folders or not row:
+            return []
+        have = {r["path"].casefold() for r in svc.db.query(
+            "SELECT path FROM items WHERE library_id=? AND is_folder=1", (row["id"],))}  # fmt: skip
+        return [f for f in folders if f.casefold() not in have]
+
     @app.post("/api/settings/preview")
     def preview(body: SiteBody, _: dict = Depends(session)) -> dict[str, Any]:
         """Where would this site go on the NAS, and is it valid? (nothing is saved)"""
@@ -184,7 +197,10 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         except ConfigError as exc:
             return {"ok": False, "error": str(exc).split("\n", 1)[-1].strip(), "paths": []}
         found = next(s for s in new.sites if s.url.lower() == body.url.lower().rstrip("/"))
-        return {"ok": True, "error": "", "paths": [
+        missing = [
+            f for lb in found.libraries for f in unknown_folders(found.url, lb.name, lb.only)
+        ]
+        return {"ok": True, "error": "", "missing": missing, "paths": [
             {"library": lb.name, "path": "/" + "/".join(new.archive_parts(found, lb))} for lb in found.libraries]}  # fmt: skip
 
     @app.post("/api/settings/sites")

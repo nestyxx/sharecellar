@@ -47,6 +47,14 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
 
 Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Voir [layout-and-logs.md](layout-and-logs.md).
 
+### Archiver seulement certains dossiers
+
+Dans **Paramètres → Sites SharePoint → Modifier**, le champ **Archiver seulement ces dossiers** (un par ligne, comme dans SharePoint) limite ShareCellar à ces dossiers. Vide : toute la bibliothèque. La page **Plan & autorisation** rappelle la limite et montre exactement les fichiers concernés.
+
+### Les corbeilles SharePoint
+
+La **Vue d'ensemble** donne, pour chaque site, un accès direct à la **corbeille du site** et à la **corbeille de 2e niveau** (réservée aux administrateurs du site). Ce sont de simples liens : ShareCellar ne vide jamais une corbeille. Les vider libère de la place, mais ce qui en sort n'est plus récupérable depuis SharePoint : assurez-vous que l'archive du NAS est sauvegardée.
+
 ## 6. Retrouver et ouvrir un fichier archivé
 
 **Avec raccourci** : dans SharePoint, cherchez le nom puis **double-cliquez** sur `Nom du fichier (archivé).url` : le fichier s'ouvre depuis le NAS —
