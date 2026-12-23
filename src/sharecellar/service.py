@@ -30,6 +30,7 @@ from .engine.archiver import Archiver
 from .engine.inventory import Library, ensure_libraries, sync_library
 from .engine.restore import RestoreError, restore
 from .graph.api import GraphAPI
+from .runlock import RunLock
 from .util import iso, local_now, utcnow
 
 log = logging.getLogger("sharecellar.service")
@@ -66,7 +67,7 @@ class Service:
         self.audit = audit or AuditLog(cfg.journal_path, len(cfg.sites) > 1)
         self._graph_factory = graph_factory
         self._graph: GraphAPI | None = None
-        self.run_lock = threading.Lock()
+        self.run_lock = RunLock(data / "run.lock")
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self.last_nas_scan: dict[str, int] | None = None

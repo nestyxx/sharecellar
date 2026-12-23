@@ -4,6 +4,15 @@ Toutes les modifications notables sont consignées ici. Format inspiré de Keep 
 
 ## [Non publié]
 
+## [0.6.1] - 2026-12-23
+
+### Modifié
+- **Logo** : trois cercles qui évoquent SharePoint, dans le carré arrondi (il remplace la voûte et sa boîte).
+
+### Corrigé
+- **Sécurité des suppressions** : après un pilote en mode copie, une copie effacée ou modifiée sur le NAS n'était pas revérifiée, et le passage en mode réel pouvait supprimer l'original de SharePoint sans copie valable. La copie est maintenant relue (empreinte comprise) juste avant toute suppression ; si elle manque ou a changé, elle est refaite d'abord, et une copie modifiée est gardée à côté.
+- Un passage lancé en ligne de commande pouvait tourner en même temps que celui de l'interface ou de la nuit : un verrou commun l'empêche.
+
 ## [0.6.0] - 2026-12-23
 
 ### Modifié

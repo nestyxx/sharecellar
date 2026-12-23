@@ -112,16 +112,14 @@ const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)]
 // ---------------------------------------------------------------- helpers
 const ic = (name, cls) => h("span", { class: "ms " + (cls || ""), "aria-hidden": "true" }, name);
 const LOGO_BODY = "M865.5,1074.3c-199,13.3-398.1,13.3-597.1,0c-112-7.5-201.3-96.7-208.8-208.8c-13.3-199-13.3-398.1,0-597.1c7.5-112,96.7-201.3,208.8-208.8c199-13.3,398.1-13.3,597.1,0c112,7.5,201.3,96.7,208.8,208.8c13.3,199,13.3,398.1,0,597.1C1066.8,977.5,977.5,1066.8,865.5,1074.3z";
-// Logo : le carré arrondi des applications Arobase, avec une voûte de cave et sa boîte d'archives.
+// Logo : le carré arrondi des applications Arobase, avec trois cercles qui évoquent SharePoint.
 const LOGO = () => {
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 1133.9 1133.9"); svg.setAttribute("aria-hidden", "true");
   const shape = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); svg.append(el); };
   shape("path", { d: LOGO_BODY, fill: "#0B6E8F" });
-  shape("path", { d: "M262,872V532a305,305 0 0 1 610,0v340a22,22 0 0 1-22,22H284a22,22 0 0 1-22-22z", fill: "#fff" });
-  shape("rect", { x: 388, y: 496, width: 358, height: 100, rx: 26, fill: "#0B6E8F" });
-  shape("rect", { x: 420, y: 624, width: 294, height: 190, rx: 26, fill: "#0B6E8F" });
-  shape("rect", { x: 503, y: 664, width: 128, height: 46, rx: 23, fill: "#fff" });
+  for (const [cx, cy, r, fill] of [[478, 420, 236, "#8FD0E3"], [700, 610, 196, "#C8EAF3"], [478, 752, 158, "#FFFFFF"]])
+    shape("circle", { cx, cy, r, fill, stroke: "#0B6E8F", "stroke-width": 34 });
   return svg;
 };
 function h(tag, attrs, ...kids) {

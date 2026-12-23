@@ -28,7 +28,7 @@ from ..auditlog import AuditLog
 from ..config import AppConfig
 from ..db import Database
 from ..graph.api import GraphAPI, GraphNotFound, GraphPreconditionFailed
-from ..quickxorhash import QuickXorHash
+from ..quickxorhash import QuickXorHash, quickxor_file
 from ..util import iso, map_relative_path, parse_iso, utcnow
 from . import approval, planner
 from .inventory import Library, ensure_libraries, normalize, sync_library
@@ -86,12 +86,14 @@ class Archiver:
         self.run_id: int | None = None
         self.mode = cfg.effective_mode
         self.stats = RunStats()
+        self._fresh: set[int] = set()
         self._libs: dict[int, Library] = {}
 
     # ================================================================ public
     def run(self, *, trigger: str = "manual", force_items: list[str] | None = None) -> int:
         """Run one archiving pass. ``force_items`` = "archive now" for specific item ids."""
         self.stats = RunStats()
+        self._fresh: set[int] = set()  # copies written and verified during this pass
         self.run_id = self.db.insert(
             "INSERT INTO runs(started_at, mode, trigger, status) VALUES (?,?,?,'running')",
             (iso(utcnow()), self.mode, trigger),
@@ -241,6 +243,11 @@ class Archiver:
                 elif state == "verified":
                     self._step_store(cid, lib)
                 elif state == "stored":
+                    current = self._row(cid)
+                    found = self._copy_state(current, full=False)
+                    if found == "missing":  # erased from the NAS since: copy it again
+                        self._copy_again(cid, lib, current, found)
+                        continue
                     if not self._deletions_enabled(lib):
                         return  # copy mode / unconfirmed: the verified copy is kept, no delete
                     self._step_delete(cid, lib)
@@ -386,6 +393,7 @@ class Archiver:
                 final = self.root.joinpath(*rel)
             final.parent.mkdir(parents=True, exist_ok=True)
             os.replace(part, final)  # atomic: same filesystem (TMP_DIR lives under root)
+            self._fresh.add(cid)
         else:
             # Resuming after a crash that happened right after the move: find our file.
             base = self.root.joinpath(*rel)
@@ -499,6 +507,39 @@ class Archiver:
         tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, sidecar)
 
+    # ---- the copy must still be there, and intact --------------------------------------
+    def _copy_state(self, row: Any, *, full: bool) -> str:
+        """``ok``, ``missing`` or ``changed``. ``full`` reads the file and compares its hash."""
+        path = self.root / row["dest_rel_path"]
+        if not path.is_file():
+            return "missing"
+        if path.stat().st_size != int(row["size"]):
+            return "changed"
+        if full and quickxor_file(path) != row["quickxor"]:
+            return "changed"
+        return "ok"
+
+    def _copy_again(self, cid: int, lib: Library, row: Any, found: str) -> None:
+        """Back to the start: the file is downloaded and verified again before anything else.
+        A copy that someone changed on the NAS is set aside, never overwritten."""
+        path = self.root / row["dest_rel_path"]
+        if found == "changed":
+            aside = path.with_name(f"{path.stem} (modifié sur le NAS){path.suffix}")
+            n = 1
+            while aside.exists():
+                n += 1
+                aside = path.with_name(f"{path.stem} (modifié sur le NAS {n}){path.suffix}")
+            os.replace(path, aside)
+        self._remove_copy(row)  # its description, and nothing else by now
+        why = (
+            "copie absente du NAS"
+            if found == "missing"
+            else "copie modifiée sur le NAS, gardée à côté"
+        )
+        self._audit("nas_missing" if found == "missing" else "nas_modified", lib, row["orig_path"],
+                    row["item_id"], row["size"], detail=why + " ; recopie depuis SharePoint")  # fmt: skip
+        self._bump(cid, why, reset_state="detected")
+
     # ---- step 4: guarded deletion ---------------------------------------------------
     def _step_delete(self, cid: int, lib: Library) -> None:
         row = self._row(cid)
@@ -518,6 +559,10 @@ class Archiver:
                 "checked_out", "extrait juste avant la suppression ; copie SharePoint conservée"
             )
         self._recheck_rules_before_delete(row, lib, n)
+        # The NAS copy may be old (copy mode): read it again before SharePoint loses the original.
+        found = self._copy_state(row, full=cid not in self._fresh)
+        if found != "ok":
+            return self._copy_again(cid, lib, row, found)
         # Final guard, in the class that actually performs the delete.
         if not self.cfg.deletions_allowed or getattr(self.graph, "read_only", True):
             raise StopRun("les suppressions ne sont pas activées")
