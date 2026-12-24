@@ -21,6 +21,8 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
 **Simulation** : rien n'est copié ni supprimé · **Copie** : fichiers copiés et vérifiés sur le NAS, SharePoint intact ·
 **Réel** : les fichiers vérifiés sont supprimés de SharePoint (avec ou sans raccourci, selon le réglage).
 
+**Alertes.** Sous le bouton d'arrêt d'urgence, la *Vue d'ensemble* signale le dernier passage en échec ou arrêté avant la fin (et l'inventaire en erreur), jusqu'à ce qu'un passage réussisse ; ensuite une ligne discrète le rappelle pendant 30 jours. Elle prévient aussi 60 jours avant l'expiration du certificat d'accès à Microsoft 365 ([renouvellement](entra-setup.md#renouveler-le-certificat)). Pour être prévenu sans ouvrir l'application, voir [Les alertes](#les-alertes).
+
 ## 4. Les pages
 
 | Page | Ce qu'on y fait |
@@ -42,12 +44,28 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
 - **Général** : rétention par défaut, planification (quotidienne, hebdomadaire ou expression cron), que faire quand un fichier est modifié
   sur le NAS (remontée manuelle ou automatique), *Laisser un raccourci dans SharePoint* (oui ou non, modifiable aussi site par
   site) et chemin réseau utilisé dans les raccourcis (`\\NAS\archives`).
+- **Alertes** : être prévenu sans ouvrir l'application, voir [Les alertes](#les-alertes).
 - **Mode et sécurité** : **Simulation**, **Copie** ou **Réel**. En Réel on choisit la suppression (vers la corbeille ou définitive) et le maximum
   par passage ; le mot de passe est demandé et le plan doit être relu avant la première suppression. Si le conteneur impose la simulation
   (`SHARECELLAR_FORCE_DRY_RUN`), seul ce mode est proposé. La **restauration** écrit dans SharePoint : elle n'est possible qu'en Réel.
   La carte *Stockage* rappelle les dossiers fixés à l'installation.
 
 Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Voir [layout-and-logs.md](layout-and-logs.md).
+
+### Les alertes
+
+*Paramètres → Alertes*. Deux canaux, activables séparément :
+
+- **E-mail (SMTP)** : serveur, port, chiffrement (STARTTLS ou SSL), compte et mot de passe, expéditeur, destinataires.
+- **ntfy** : une notification sur le téléphone. Indiquez le serveur (le vôtre ou `https://ntfy.sh`), un sujet, et un jeton si le serveur en demande un. Sur un serveur public, toute personne qui connaît le sujet lit les messages.
+
+Dès qu'un canal est activé, un message part quand un passage échoue, s'arrête avant la fin ou se termine avec des erreurs, quand il ne peut pas démarrer, quand un inventaire échoue, quand un passage a été interrompu par un redémarrage, et à l'approche de l'expiration du certificat. L'arrêt d'urgence et le maximum de suppressions par passage sont des arrêts voulus : ils n'envoient rien.
+
+Le **rapport quotidien** résume les dernières 24 heures à l'heure choisie (heure du conteneur, variable `TZ`). C'est aussi le seul moyen de remarquer un NAS éteint : un appareil arrêté ne peut rien signaler, mais le rapport cesse d'arriver.
+
+*Enregistrer et envoyer un test* vérifie le réglage tout de suite. Les messages contiennent des nombres et le texte des erreurs, jamais la liste des fichiers. Le champ *Nom de cette installation* distingue les clients les uns des autres.
+
+> **Boîte Microsoft 365** : Microsoft désactive par défaut l'envoi SMTP par mot de passe à partir de fin janvier 2027 ([annonce](https://techcommunity.microsoft.com/blog/Exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)). Préférez un relais SMTP (celui de l'hébergeur de messagerie ou un service d'envoi).
 
 ### Choisir ce qui est archivé
 

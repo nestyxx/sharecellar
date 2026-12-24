@@ -16,10 +16,12 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
-from .. import __version__
+from .. import __version__, incidents
+from ..alerts import send_errors
 from ..engine import approval, planner
 from ..service import Service
 from ..util import Retention, human_size, iso, parse_iso, utcnow
+from .notify_api import register as register_alerts
 from .security import (
     MIN_PASSWORD_LEN,
     LoginThrottle,
@@ -246,7 +248,9 @@ def create_app(svc: Service) -> FastAPI:
             "states": {k: {"files": v["n"], "bytes": v["b"]} for k, v in states.items()},
             "freed_bytes": archived["b"] if archived else 0,
             "monthly_saving_usd": round(gb * 0.20, 2),
-            "last_error": svc.last_error,
+            "last_failure": incidents.last_failure(svc.db),
+            "certificate": incidents.certificate_status(cfg),
+            "notify_errors": send_errors(svc.db),
             "runs": [dict(r) for r in svc.db.query("SELECT * FROM runs ORDER BY id DESC LIMIT 8")],
             "jobs": [dict(r) for r in svc.db.query("SELECT * FROM jobs ORDER BY id DESC LIMIT 8")],
             "failed": svc.db.one("SELECT count(*) c FROM catalog WHERE state='failed'")["c"],
@@ -696,6 +700,7 @@ def create_app(svc: Service) -> FastAPI:
         return {"ok": True}
 
     register_settings(app, svc, session)
+    register_alerts(app, svc, session)
 
     # -------------------------------------------------------------- static SPA
     @app.get("/", include_in_schema=False)

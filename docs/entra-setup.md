@@ -47,6 +47,15 @@ Renseignez `tenant_id`, `client_id` et les chemins du certificat dans `config.ya
 
 Pour **ajouter un autre site plus tard** depuis l'interface (*Paramètres → Ajouter un site SharePoint*), accordez d'abord le rôle à l'application sur ce site (étape 4) : sans cela, la recherche du site renvoie « ShareCellar ne peut pas lire ce site ».
 
+## Renouveler le certificat
+
+La *Vue d'ensemble* prévient 60 jours avant l'expiration, puis signale en rouge un certificat expiré ou illisible ; si les [alertes](user-guide.md#les-alertes) sont activées, un message part aussi. Avec un secret client, ShareCellar ne connaît pas la date d'expiration : notez-la.
+
+1. Créez une nouvelle paire de clés (commande `openssl` de l'option B).
+2. **Certificats et secrets → Certificats → Charger un certificat** : ajoutez le nouveau `cert.pem` à l'application. L'ancien reste valable pendant ce temps.
+3. Remplacez `cert.pem` et `key.pem` dans le dossier `config` du NAS, puis redémarrez le conteneur.
+4. Lancez `sharecellar auth-check`, vérifiez que l'avertissement a disparu, puis retirez l'ancien certificat de l'application.
+
 ## Notes de sécurité
 
 - `Sites.Selected` = moindre privilège. `auth-check` avertit si des rôles larges `Sites.*.All` sont présents.

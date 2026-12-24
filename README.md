@@ -45,6 +45,8 @@ Bibliothèque SharePoint ──delta──▶ inventaire local (SQLite) ──an
    à chaque étape : écrit en SQLite (reprise après plantage) + une ligne dans le journal permanent
 ```
 
+Un passage qui échoue ou un certificat qui va expirer sont signalés dans l'interface et, si on l'active, par e-mail ou ntfy, avec un rapport quotidien ([les alertes](docs/user-guide.md#les-alertes)).
+
 ## Sécurité, par couches
 
 | Couche | Rôle |

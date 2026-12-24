@@ -58,6 +58,9 @@ La page *Paramètres* écrit `sites`, `defaults.retention`, `defaults.schedule`,
 l'emporte sur `config.yaml` pour ces seules clés. L'authentification, les chemins, l'accès web et les autres garde-fous restent dans `config.yaml`. Voir
 [layout-and-logs.md](layout-and-logs.md#la-page-paramètres-et-le-multi-sites).
 
+Les réglages de l'onglet *Alertes* sont à part, dans `/data/notifications.json` (ils contiennent le mot de passe SMTP et le jeton ntfy). Voir
+[Les alertes](user-guide.md#les-alertes).
+
 ## Règles créées dans l'interface
 
 Stockées en base (choix « archiver ou non » et rétentions par dossier), héritées par les sous-éléments, exportables en YAML avec le bouton *Règles → Exporter*.

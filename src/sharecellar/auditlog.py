@@ -64,6 +64,7 @@ LABELS: dict[str, dict[str, str]] = {
         "ev_rule_removed": "Règle supprimée",
         "ev_config_changed": "Configuration modifiée",
         "ev_mode_changed": "Mode changé",
+        "ev_run_interrupted": "Passage interrompu",
         "candidates": "candidats",
         "archived": "archivés",
         "skipped_n": "ignorés",

@@ -45,7 +45,14 @@ DISK_RESERVE = 1024**3
 
 
 class StopRun(Exception):
-    """Graceful, run-wide stop (kill switch, no disk space, error rate, deletion cap)."""
+    """Graceful, run-wide stop (kill switch, no disk space, error rate, deletion cap).
+
+    ``expected``: asked for or planned (kill switch, cap), so nothing to warn anyone about.
+    """
+
+    def __init__(self, message: str, *, expected: bool = False):
+        super().__init__(message)
+        self.expected = expected
 
 
 class Skip(Exception):
@@ -94,6 +101,7 @@ class Archiver:
         """Run one archiving pass. ``force_items`` = "archive now" for specific item ids."""
         self.stats = RunStats()
         self._fresh: set[int] = set()  # copies written and verified during this pass
+        self.expected_stop = False
         self.run_id = self.db.insert(
             "INSERT INTO runs(started_at, mode, trigger, status) VALUES (?,?,?,'running')",
             (iso(utcnow()), self.mode, trigger),
@@ -113,6 +121,7 @@ class Archiver:
                 self._live(libs, force_items)
         except StopRun as exc:
             status, note = "stopped", str(exc)
+            self.expected_stop = exc.expected
             self.progress(f"arrêté : {exc}")
         except Exception as exc:  # noqa: BLE001
             log.exception("run failed")
@@ -555,7 +564,7 @@ class Archiver:
     def _step_delete(self, cid: int, lib: Library) -> None:
         row = self._row(cid)
         if self.stats.deletions >= self.cfg.defaults.max_deletions_per_run:
-            raise StopRun(f"max_deletions_per_run ({self.cfg.defaults.max_deletions_per_run}) atteint")  # fmt: skip
+            raise StopRun(f"maximum de suppressions par passage atteint ({self.cfg.defaults.max_deletions_per_run})", expected=True)  # fmt: skip
         t0 = time.monotonic()
         raw = self.graph.get_item(lib.drive_id, row["item_id"])
         if raw is None:  # someone else removed it: our verified copy is simply a backup now
@@ -698,7 +707,7 @@ class Archiver:
 
     def _check_kill_switch(self) -> None:
         if os.path.exists(self.cfg.safety.kill_switch_file):
-            raise StopRun(f"fichier d'arrêt d'urgence présent : {self.cfg.safety.kill_switch_file}")
+            raise StopRun(f"fichier d'arrêt d'urgence présent : {self.cfg.safety.kill_switch_file}", expected=True)  # fmt: skip
 
     def _check_error_rate(self) -> None:
         s = self.stats
