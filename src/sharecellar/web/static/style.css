@@ -283,11 +283,13 @@ tr.is-event td { background: color-mix(in srgb, var(--accent) 4%, var(--surface)
 .site-head .url { color: var(--slate); font-size: .75rem; line-height: 1rem; overflow-wrap: anywhere; }
 .lib { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 2.4fr) 6rem 9rem; gap: .75rem; align-items: center; padding: .75rem 1.5rem; border-top: 1px solid var(--slate-100); }
 .lib .name { font-weight: 500; display: flex; gap: .4rem; align-items: center; }
-.only { display: flex; gap: .3rem; align-items: flex-start; margin-top: .25rem; overflow-wrap: anywhere; }
+.choice { display: flex; gap: .3rem; align-items: flex-start; margin-top: .25rem; overflow-wrap: anywhere; }
+.tree-root { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .75rem; border-bottom: 1px solid var(--slate-100); }
+input[type=checkbox].pick { flex: none; margin: 0; cursor: pointer; }
+.pick-none { flex: none; width: 1rem; }
 .bins { padding: .75rem 1.5rem; border-top: 1px solid var(--slate-100); }
 .bins .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .25rem; }
 .bins a.btn { text-decoration: none; }
-.warn-line { display: flex; gap: .35rem; align-items: flex-start; margin-top: .5rem; font-weight: 500; }
 .route { display: flex; align-items: center; gap: .4rem; color: var(--slate); font-size: .8125rem; overflow-wrap: anywhere; }
 .route .ms { color: var(--accent); }
 @media (max-width: 760px) { .lib { grid-template-columns: 1fr 1fr; } }

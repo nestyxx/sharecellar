@@ -2,6 +2,17 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [0.8.0] - 2026-12-24
+
+### Modifié
+- **Ce qui est archivé se choisit dans l'Explorateur**, case à cocher sur chaque dossier, fichier ou bibliothèque entière. Le champ « Archiver seulement ces dossiers » des Paramètres disparaît (la clé `only` reste lue dans la configuration), de même que « Ne jamais archiver » : décocher fait la même chose.
+- Un site **ajouté depuis l'interface** n'archive rien tant que rien n'y est coché (`opt_in`).
+- Cocher quelque chose après avoir autorisé les suppressions redemande la relecture du plan, y compris quand on retire une ancienne exclusion.
+- Un choix ou une rétention suivent le dossier quand il est renommé ou déplacé dans SharePoint.
+
+### Corrigé
+- L'Explorateur ne propose plus les bibliothèques retirées des réglages (elles provoquaient une erreur).
+
 ## [0.7.0] - 2026-12-23
 
 ### Ajouté

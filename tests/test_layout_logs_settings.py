@@ -143,7 +143,7 @@ def test_logs_are_written_in_french(tmp_path):
     log.write("copied", path="a/b.docx", size=2048, run_id=3, mode="copy")
     log.write("skipped:pinned", path="c.docx", run_id=3)
     text = (tmp_path / "logs" / "journal.log").read_text(encoding="utf-8")
-    assert "Copié" in text and "2,0 Ko" in text and "épinglé" in text
+    assert "Copié" in text and "2,0 Ko" in text and "écarté" in text
     assert log.verify()[0]
 
 

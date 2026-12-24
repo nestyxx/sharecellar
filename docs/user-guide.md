@@ -26,10 +26,10 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
 | Page | Ce qu'on y fait |
 |---|---|
 | **Vue d'ensemble** | Mode, fichiers archivés, espace libéré, prochain passage, travail fait sur le NAS, une carte par site SharePoint (dossier du NAS, rétention, quota), derniers passages. Boutons : *Lancer maintenant*, *Actualiser l'inventaire*, *Arrêt d'urgence* |
-| **Explorateur** | Parcourir une bibliothèque (*Arborescence*) ou voir la liste des seuls fichiers qui peuvent partir (*Archivables*). *Anciens depuis plus de* : le réglage en place, ou 1 à 5 ans pour voir ce que donnerait une autre durée (aucune règle n'est modifiée). Statut de chaque élément : **actif** (la flèche indique quand il deviendra archivable), **archivable**, **épinglé** (jamais archivé), **archivé**. Clic droit ou `⋯` : *Ne jamais archiver*, *Rétention personnalisée…*, *Archiver maintenant*, *Restaurer*, *Remonter le dossier…*, *Ouvrir dans SharePoint* |
+| **Explorateur** | Parcourir une bibliothèque (*Arborescence*) ou voir la liste des seuls fichiers qui peuvent partir (*Archivables*). *Anciens depuis plus de* : le réglage en place, ou 1 à 5 ans pour voir ce que donnerait une autre durée (aucune règle n'est modifiée). Statut de chaque élément : **actif** (la flèche indique quand il deviendra archivable), **archivable**, **non archivé**, **archivé**. La **case à cocher** décide de ce qui est archivé (voir plus bas). Clic droit ou `⋯` : *Archiver* / *Ne pas archiver*, *Rétention personnalisée…*, *Archiver maintenant*, *Restaurer*, *Remonter le dossier…*, *Ouvrir dans SharePoint* |
 | **Catalogue** | Tous les fichiers connus de ShareCellar. Filtres : archivés, **modifiés sur le NAS**, copiés, en échec, ignorés. Recherche par nom ou chemin. *Restaurer*, *Remonter la version du NAS*, *Réessayer* |
 | **Journal** | *Journal* : toutes les actions, filtrables. *Passages* : une ligne par passage. *Fichiers de logs* : les fichiers texte stockés sur le NAS (`logs/`), à afficher ou télécharger. *Vérifier l'intégrité* prouve que le journal n'a pas été modifié |
-| **Règles** | Vos épinglages et rétentions par dossier ; export en YAML |
+| **Règles** | Vos choix (archiver ou non) et rétentions par dossier ; export en YAML |
 | **Plan & autorisation** | Ce qui serait archivé au prochain passage. Les suppressions dans SharePoint restent **bloquées** tant qu'un administrateur ne les a pas autorisées ici (mot de passe demandé) |
 | **Paramètres** | Voir ci-dessous |
 
@@ -47,9 +47,11 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
 
 Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Voir [layout-and-logs.md](layout-and-logs.md).
 
-### Archiver seulement certains dossiers
+### Choisir ce qui est archivé
 
-Dans **Paramètres → Sites SharePoint → Modifier**, le champ **Archiver seulement ces dossiers** (un par ligne, comme dans SharePoint) limite ShareCellar à ces dossiers. Vide : toute la bibliothèque. La page **Plan & autorisation** rappelle la limite et montre exactement les fichiers concernés.
+Tout se fait dans l'**Explorateur**. **Cochez** ce qui doit être archivé, **décochez** ce qui doit rester dans SharePoint : un dossier, un fichier, ou la bibliothèque entière (première ligne). La réponse vaut pour tout ce qui est à l'intérieur ; vous pouvez ensuite y faire des exceptions, et le dossier s'affiche alors **en partie**. La première ligne indique combien de fichiers seraient archivés aujourd'hui.
+
+Un site ajouté depuis l'interface n'archive **rien** tant que rien n'est coché. La rétention et les exclusions, réglées dans les Paramètres, s'appliquent ensuite à ce qui est coché. Cocher du nouveau après avoir autorisé les suppressions redemande la relecture du plan.
 
 ### Les corbeilles SharePoint
 

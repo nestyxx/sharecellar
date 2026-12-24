@@ -49,9 +49,15 @@ class SetupBody(Credentials):
 class RuleBody(BaseModel):
     library_id: int
     path: str = Field(max_length=2000)
-    kind: str = Field(pattern="^(never|retention)$")
+    kind: str = Field(pattern="^(never|always|retention)$")
     value: str | None = None
     note: str | None = Field(default=None, max_length=300)
+
+
+class SelectionBody(BaseModel):
+    library_id: int
+    path: str = Field(max_length=2000)  # "" = the whole library
+    archive: bool
 
 
 class ArchiveBody(BaseModel):
@@ -194,6 +200,15 @@ def create_app(svc: Service) -> FastAPI:
         return {"ok": True}
 
     # ---------------------------------------------------------------- overview
+    def chosen_in(library_id: int, lib_cfg: Any) -> dict[str, Any]:
+        """The choices of a library, as people wrote them: what is in, what is left out."""
+        rules = planner.RuleSet.load(svc.db, library_id, lib_cfg)
+        return {
+            "all": rules.selected(""),
+            "on": sorted(p for k, p in rules.always.items() if k and k not in rules.never),
+            "off": sorted(p for k, p in rules.never.items() if k),
+        }
+
     @app.get("/api/overview")
     def overview(_: dict = Depends(session)) -> dict[str, Any]:
         states = {r["state"]: r for r in svc.db.query(
@@ -208,7 +223,7 @@ def create_app(svc: Service) -> FastAPI:
                          "enabled": bool(site_cfg and site_cfg.enabled), "configured": found is not None,
                          "path": "/" + "/".join(cfg.archive_parts(site_cfg, lib_cfg)) if found else None,
                          "retention": (lib_cfg.retention or site_cfg.retention or cfg.defaults.retention) if found else None,
-                         "only": lib_cfg.only if found else [],
+                         "choice": chosen_in(r["id"], lib_cfg) if found else None,
                          "archived_files": arch["n"], "archived_bytes": arch["b"],
                          "last_sync": r["last_sync"], "quota_used": r["quota_used"],
                          "quota_total": r["quota_total"],
@@ -256,7 +271,7 @@ def create_app(svc: Service) -> FastAPI:
         )
         if not parent:
             raise HTTPException(404, "dossier introuvable (l'inventaire est-il synchronisé ?)")
-        rules = planner.RuleSet.load(svc.db, library_id)
+        rules = planner.RuleSet.load(svc.db, library_id, lib.lib_cfg)
         now = utcnow()
         # "Old" per child folder = what a run would take there (rules, pins, exclusions), so the
         # badges always agree with the plan and with the archivable view.
@@ -272,7 +287,8 @@ def create_app(svc: Service) -> FastAPI:
             st = planner.item_status(cfg, svc.db, lib, rules, r, now)
             entry = {"id": r["item_id"], "name": r["name"], "path": r["path"],
                      "folder": bool(r["is_folder"]), "size": r["size"], "modified": r["modified"],
-                     "web_url": r["web_url"], **st}  # fmt: skip
+                     "web_url": r["web_url"], **st,
+                     "selected": rules.selected(r["path"]), "mixed": differing(rules, r["path"])}  # fmt: skip
             if r["is_folder"]:
                 old_files, old_bytes = old.get(r["path"], (0, 0))
                 files, size = totals.get(r["path"], (0, 0))
@@ -299,9 +315,69 @@ def create_app(svc: Service) -> FastAPI:
             ):
                 out.append({"id": c["item_id"], "name": c["name"], "path": c["orig_path"], "folder": False,
                             "size": c["size"], "modified": c["modified"], "web_url": None,
-                            "status": "archived", "catalog_id": c["id"]})  # fmt: skip
-        return {"path": path, "items": out, "total": live + archived, "offset": offset,
-                "pinned_by": rules.pinned_by(path)}  # fmt: skip
+                            "status": "archived", "catalog_id": c["id"],
+                            "selected": rules.selected(c["orig_path"]), "mixed": 0})  # fmt: skip
+        answer = {"path": path, "items": out, "total": live + archived, "offset": offset,
+                  "pinned_by": rules.pinned_by(path), "selected": rules.selected(path),
+                  "mixed": differing(rules, path)}  # fmt: skip
+        if not path:
+            chosen = views.old(lib)
+            answer["to_archive"] = {"files": len(chosen.candidates), "bytes": chosen.total_bytes}
+        return answer
+
+    def differing(rules: planner.RuleSet, path: str) -> int:
+        """How many choices inside ``path`` say otherwise than ``path`` itself."""
+        here, prefix = rules.selected(path), path.casefold() + "/" if path else ""
+        return sum(
+            1 for p, on in rules.choices().items() if p and p.startswith(prefix) and on != here
+        )
+
+    # ------------------------------------------------------------ selection
+    @app.post("/api/selection")
+    def select(body: SelectionBody, user: dict = Depends(session)) -> dict[str, Any]:
+        """Archive this item (a folder, a file, or the whole library) or not. Whatever had been
+        chosen inside it is replaced by this answer."""
+        lib_row = svc.db.one("SELECT * FROM libraries WHERE id=?", (body.library_id,))
+        if not lib_row:
+            raise HTTPException(404, "bibliothèque inconnue")
+        lib = svc._lib_from_db(lib_row)
+        path = body.path.strip("/")
+        item = svc.db.one(
+            "SELECT item_id FROM items WHERE library_id=? AND path=?"
+            + (" AND is_root=1" if not path else ""),
+            (body.library_id, path),
+        )
+        if not item:
+            raise HTTPException(404, "élément introuvable dans l'inventaire")
+        key, prefix = path.casefold(), path.casefold() + "/" if path else ""
+        for r in svc.db.query("SELECT id, path FROM rules WHERE library_id=? AND kind IN ('never','always')", (body.library_id,)):  # fmt: skip
+            p = r["path"].strip("/").casefold()
+            if p == key or p.startswith(prefix):
+                svc.db.execute("DELETE FROM rules WHERE id=?", (r["id"],))
+
+        def decide(where: str, item_id: str | None) -> None:
+            svc.db.execute(
+                "INSERT OR REPLACE INTO rules(library_id,path,kind,created_by,created_at,item_id) VALUES (?,?,?,?,?,?)",
+                (body.library_id, where, "always" if body.archive else "never", user["u"], iso(utcnow()), item_id),
+            )  # fmt: skip
+
+        rules = planner.RuleSet.load(svc.db, body.library_id, lib.lib_cfg)
+        if rules.selected(path) != body.archive:
+            decide(path, item["item_id"])
+        # what the configuration file lists (``only``) is overridden where it says otherwise
+        rules = planner.RuleSet.load(svc.db, body.library_id, lib.lib_cfg)
+        for folder in lib.lib_cfg.only:
+            if folder.casefold().startswith(prefix) and rules.selected(folder) != body.archive:
+                decide(folder, None)
+        svc.audit.event(
+            "rule_set",
+            f"{'archivage activé' if body.archive else 'archivage désactivé'} sur {lib.name} /{path}",
+            actor=user["u"],
+        )
+        review = svc.db.get_meta("deletions_confirmed") == "1" and not approval.is_confirmed(
+            cfg, svc.db, lib.site_url, lib.name
+        )
+        return {"ok": True, "needs_review": review}
 
     @app.get("/api/old")
     def old_files(library_id: int, years: int = Query(0, ge=0, le=50),
@@ -316,7 +392,7 @@ def create_app(svc: Service) -> FastAPI:
         now = utcnow()
         eligible = views.old(lib)
         shown = views.old(lib, years) if years else eligible
-        rules = planner.RuleSet.load(svc.db, library_id)
+        rules = planner.RuleSet.load(svc.db, library_id, lib.lib_cfg)
         items = []
         for c in shown.candidates[offset : offset + limit]:
             row = svc.db.one("SELECT * FROM items WHERE drive_id=? AND item_id=?", (lib.drive_id, c.item_id))  # fmt: skip
@@ -352,6 +428,11 @@ def create_app(svc: Service) -> FastAPI:
             "value=excluded.value, note=excluded.note",
             (body.library_id, path, body.kind, body.value, body.note, user["u"], iso(utcnow())),
         )
+        if body.kind != "retention":  # one answer per item
+            svc.db.execute(
+                "DELETE FROM rules WHERE library_id=? AND path=? AND kind=?",
+                (body.library_id, path, "always" if body.kind == "never" else "never"),
+            )
         svc.audit.event(
             "rule_set",
             f"{body.kind}={body.value or ''} sur la bibliothèque {body.library_id} /{path}",
@@ -535,8 +616,9 @@ def create_app(svc: Service) -> FastAPI:
             "plan_id": pid, "count": len(result.candidates), "bytes": result.total_bytes,
             "human": human_size(result.total_bytes),
             "skipped": dict(result.skipped),
-            "only": [{"library": lib.name, "folders": lib.lib_cfg.only}
-                     for lib in svc.configured_libraries() if lib.site_cfg.enabled and lib.lib_cfg.only],
+            "choices": [{"library": f"{lib.site_cfg.label or lib.site_url.rstrip('/').rsplit('/', 1)[-1]} / {lib.name}",
+                         **chosen_in(lib.id, lib.lib_cfg)}
+                        for lib in svc.configured_libraries() if lib.site_cfg.enabled],
             "mode": cfg.effective_mode, "deletions_allowed": cfg.deletions_allowed,
             "confirmed": not approval.unconfirmed(cfg, svc.db, svc.plan_scope(pid)),
             "offset": offset,

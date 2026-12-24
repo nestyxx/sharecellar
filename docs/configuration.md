@@ -35,9 +35,9 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 | `sites[].folder` | fin de l'adresse du site | Nom du dossier du site sur le NAS (`/sites/Compta` → `Compta`). Chaque site a toujours son propre dossier ; à choisir avant le premier archivage |
 | `sites[].retention` | — | Défaut du site |
 | `sites[].shortcuts` | `stub.enabled` | Raccourci pour ce site : `true` ou `false` |
-| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `only` (n'archiver que ces dossiers), `folder` (sous-dossier du site ; par défaut aucun pour « Documents », le nom de la bibliothèque pour les autres) |
+| `sites[].libraries[]` | obligatoire | **Liste explicite** ; rien n'est touché hors de cette liste. `name`, `retention` optionnelle, globs `exclude`, `only` (n'archiver que ces dossiers), `opt_in` (`true` : rien tant que rien n'est choisi), `folder` (sous-dossier du site ; par défaut aucun pour « Documents », le nom de la bibliothèque pour les autres) |
 
-**Essayer sur un dossier** (`only`, ou « Archiver seulement ces dossiers » dans Paramètres) : rien en dehors de ces dossiers n'est copié ni supprimé, y compris par « Archiver maintenant » et pour les copies faites avant la limite. La rétention, les épinglages et les exclusions s'appliquent à l'intérieur. Élargir la sélection redemande une autorisation des suppressions. Un nom mal tapé n'archive rien : l'interface le signale.
+**Choisir ce qui est archivé** : dans l'interface, à l'aide des cases de l'*Explorateur*. Le choix le plus proche l'emporte (un fichier sur son dossier, un dossier sur la bibliothèque). Sans interface, `only` limite la bibliothèque à des dossiers ; un choix fait dans l'Explorateur l'emporte. Une bibliothèque déclarée dans `config.yaml` sans `only` ni `opt_in` est prise en entier. Rien de ce qui est écarté n'est copié ni supprimé, y compris par « Archiver maintenant » et pour les copies faites auparavant.
 
 Priorité de la rétention : **règle de dossier (interface) > bibliothèque > site > défaut**.
 
@@ -60,4 +60,4 @@ l'emporte sur `config.yaml` pour ces seules clés. Le mode, la sécurité, l'aut
 
 ## Règles créées dans l'interface
 
-Stockées en base (épinglages « ne jamais archiver » et rétentions par dossier), héritées par les sous-éléments, exportables en YAML avec le bouton *Règles → Exporter*.
+Stockées en base (choix « archiver ou non » et rétentions par dossier), héritées par les sous-éléments, exportables en YAML avec le bouton *Règles → Exporter*.

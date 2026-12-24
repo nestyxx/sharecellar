@@ -92,11 +92,12 @@ CREATE TABLE IF NOT EXISTS rules (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   library_id INTEGER NOT NULL REFERENCES libraries(id),
   path TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('never', 'retention')),
+  kind TEXT NOT NULL CHECK (kind IN ('never', 'always', 'retention')),
   value TEXT,
   note TEXT,
   created_by TEXT,
   created_at TEXT NOT NULL,
+  item_id TEXT,  -- the rule follows this item when it is renamed or moved
   UNIQUE (library_id, path, kind)
 );
 
@@ -215,6 +216,15 @@ class Database:
             c.execute("ALTER TABLE catalog ADD COLUMN restored_item_id TEXT")
         if "scope" not in {r[1] for r in c.execute("PRAGMA table_info(plans)")}:
             c.execute("ALTER TABLE plans ADD COLUMN scope TEXT")
+        if "item_id" not in {r[1] for r in c.execute("PRAGMA table_info(rules)")}:
+            # SQLite cannot widen a CHECK: rebuild the table (its triggers are recreated after)
+            c.execute("ALTER TABLE rules RENAME TO rules_old")
+            c.execute(SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS rules") :].split(";")[0])
+            c.execute(
+                "INSERT INTO rules(id,library_id,path,kind,value,note,created_by,created_at) "
+                "SELECT id,library_id,path,kind,value,note,created_by,created_at FROM rules_old"
+            )
+            c.execute("DROP TABLE rules_old")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30, check_same_thread=False)

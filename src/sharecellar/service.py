@@ -189,7 +189,7 @@ class Service:
         )
         scope = {
             approval.library_key(lib.site_url, lib.name): approval.scope_entry(
-                self.cfg, lib.site_cfg, lib.lib_cfg
+                self.cfg, self.db, lib.site_cfg, lib.lib_cfg
             )
             for lib in libs
         }

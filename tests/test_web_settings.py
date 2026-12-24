@@ -130,21 +130,14 @@ def test_logs_endpoints(ui):
         assert client.get("/api/logs/file", params={"name": evil}).status_code in (400, 404, 422)
 
 
-def test_folder_selection_is_saved_shown_and_checked(ui):
+def test_a_site_saved_from_the_web_keeps_what_the_explorer_relies_on(ui):
     client, svc, _ = ui
-    body = {
-        "url": SITE,
-        "enabled": True,
-        "libraries": [{"name": "Documents", "only": ["clients", "Nulle part"]}],
-    }
-    pv = client.post("/api/settings/preview", json=body).json()
-    assert pv["ok"] and pv["missing"] == ["Nulle part"]
+    body = {"url": SITE, "enabled": True, "libraries": [{"name": "Documents", "opt_in": True}]}
     assert client.put("/api/settings/sites", json=body).status_code == 200
-    assert client.get("/api/settings").json()["sites"][0]["libraries"][0]["only"] == [
-        "clients",
-        "Nulle part",
-    ]
-    assert client.get("/api/overview").json()["libraries"][0]["only"] == ["clients", "Nulle part"]
-    assert client.get("/api/plan").json()["only"] == [
-        {"library": "Documents", "folders": ["clients", "Nulle part"]}
-    ]
+    assert client.get("/api/settings").json()["sites"][0]["libraries"][0]["opt_in"] is True
+    assert client.get("/api/overview").json()["libraries"][0]["choice"] == {
+        "all": False,
+        "on": [],
+        "off": [],
+    }
+    assert client.get("/api/plan").json()["count"] == 0

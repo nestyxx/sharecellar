@@ -1,4 +1,4 @@
-"""Rules (pins / custom retention) and candidate selection. Read-only: touches no remote."""
+"""Rules (what to archive, custom retention) and candidate selection. Read-only: touches no remote."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from ..auditlog import SKIP_REASONS
-from ..config import AppConfig
+from ..config import AppConfig, LibraryConfig
 from ..db import Database
 from ..util import GlobSet, Retention, human_size, iso, parse_iso, utcnow
 from .inventory import Library
@@ -26,29 +26,54 @@ def ancestors(path: str, include_self: bool = True) -> list[str]:
 
 @dataclass
 class RuleSet:
-    """Rules of one library, resolved by nearest ancestor (inheritance to sub-items)."""
+    """Rules of one library, resolved by nearest ancestor (inheritance to sub-items).
 
-    never: dict[str, str] = field(default_factory=dict)  # path -> note
+    What gets archived is a choice per item: ``never`` or ``always``, the nearest one wins. Where
+    nobody chose, ``base`` applies (the whole library unless the configuration says otherwise).
+    SharePoint ignores case, so choices are matched that way; ``never`` wins over ``always``.
+    """
+
+    base: bool = True
+    never: dict[str, str] = field(default_factory=dict)  # casefolded path -> path
+    always: dict[str, str] = field(default_factory=dict)
     retention: dict[str, str] = field(default_factory=dict)  # path -> duration
 
     @classmethod
-    def load(cls, db: Database, library_id: int) -> RuleSet:
-        rs = cls()
-        for r in db.query(
-            "SELECT path, kind, value, note FROM rules WHERE library_id=?", (library_id,)
-        ):
+    def load(cls, db: Database, library_id: int | None, lib_cfg: LibraryConfig) -> RuleSet:
+        rs = cls(base=not (lib_cfg.only or lib_cfg.opt_in))
+        rs.always = {f.casefold(): f for f in lib_cfg.only}
+        for r in db.query("SELECT path, kind, value FROM rules WHERE library_id=?", (library_id,)):
             p = r["path"].strip("/")
-            if r["kind"] == "never":
-                rs.never[p] = r["note"] or ""
-            else:
+            if r["kind"] == "retention":
                 rs.retention[p] = r["value"]
+            else:
+                (rs.never if r["kind"] == "never" else rs.always)[p.casefold()] = p
         return rs
 
+    def choice(self, path: str) -> tuple[bool, str | None]:
+        """(archived?, the path where that was chosen; None when nobody chose)."""
+        for a in ancestors(path):
+            key = a.casefold()
+            if key in self.never:
+                return False, a
+            if key in self.always:
+                return True, a
+        return self.base, None
+
+    def selected(self, path: str) -> bool:
+        return self.choice(path)[0]
+
     def pinned_by(self, path: str) -> str | None:
-        for a in ancestors(path) if self.never else ():
-            if a in self.never:
-                return a or "/"
-        return None
+        """The item that was explicitly left out and covers this path, if any."""
+        chosen, where = self.choice(path)
+        return None if chosen or where is None else (where or "/")
+
+    def choices(self) -> dict[str, bool]:
+        """Every place where the answer is set, root ("") included (casefolded paths)."""
+        out = {"": self.base}
+        out.update(dict.fromkeys(self.always, True))
+        out.update(dict.fromkeys(self.never, False))
+        return out
 
     def retention_for(self, path: str) -> tuple[str, str] | None:
         for a in ancestors(path) if self.retention else ():
@@ -114,7 +139,6 @@ def iter_candidates(
     *,
     now: datetime | None = None,
     tally: PlanResult | None = None,
-    include_pinned: bool = False,
     older_than: Retention | None = None,
 ) -> Iterator[Candidate]:
     """Yield files old enough to archive. Exclusion reasons are counted into ``tally``.
@@ -123,7 +147,7 @@ def iter_candidates(
     never used by a run.
     """
     now = now or utcnow()
-    rules = RuleSet.load(db, lib.id)
+    rules = RuleSet.load(db, lib.id, lib.lib_cfg)
     globs = GlobSet(lib.lib_cfg.exclude)
     already = {
         r["item_id"]
@@ -183,12 +207,8 @@ def iter_candidates(
         ra = restored_ids.get(r["item_id"]) or restored.get(path)
         if ra is not None and ra >= limit:
             continue  # restored on purpose: the retention clock restarts at the restore date
-        if not lib.lib_cfg.selects(path):
-            skip("outside_selection", size)
-            continue
-        pin = rules.pinned_by(path)
-        if pin and not include_pinned:
-            skip("pinned", size)
+        if not rules.selected(path):
+            skip("pinned" if rules.pinned_by(path) else "outside_selection", size)
             continue
         if r["checked_out"]:
             skip("checked_out", size)
@@ -238,7 +258,7 @@ def plan_digest(plan: PlanResult) -> str:
 def item_status(
     cfg: AppConfig, db: Database, lib: Library, rules: RuleSet, row: Any, now: datetime
 ) -> dict[str, Any]:
-    """Status of one inventory row for the UI: active / archivable / pinned / archived / stub."""
+    """Status of one inventory row for the UI: active / archivable / off / archived / stub."""
     path = row["path"]
     if row["is_stub"]:
         c = db.one("SELECT id, size FROM catalog WHERE stub_item_id=?", (row["item_id"],))
@@ -247,18 +267,15 @@ def item_status(
             if c
             else {"status": "stub"}
         )
-    pin = rules.pinned_by(path)
     cat = db.one(
         "SELECT state FROM catalog WHERE drive_id=? AND item_id=?", (lib.drive_id, row["item_id"])
     )
     if cat and cat["state"] == "archived":
         return {"status": "archived"}
-    if pin is not None:
-        return {"status": "pinned", "pinned_by": pin}
+    if not rules.selected(path):
+        return {"status": "off", "pinned_by": rules.pinned_by(path)}
     if row["is_folder"]:
         return {"status": "active"}
-    if not lib.lib_cfg.selects(path):
-        return {"status": "active", "rule": SKIP_REASONS["fr"]["outside_selection"]}
     modified = parse_iso(row["modified"])
     retention, rule_txt = effective_retention(cfg, lib, rules, path)
     if modified is None:

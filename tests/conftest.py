@@ -44,7 +44,12 @@ class Env:
 
     def confirm_deletions(self) -> None:
         self.db.set_meta("deletions_confirmed", "1")
-        self.db.set_meta(approval.META_KEY, json.dumps(approval.scope_of(self.cfg)))
+        scope = {
+            approval.library_key(s.url, lib.name): approval.scope_entry(self.cfg, self.db, s, lib)
+            for s in self.cfg.sites
+            for lib in s.libraries
+        }
+        self.db.set_meta(approval.META_KEY, json.dumps(scope))
 
     def actions(self) -> list[str]:
         return [

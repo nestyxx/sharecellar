@@ -69,6 +69,7 @@ class Views:
             str(cfg.retention_for(lib.site_cfg, lib.lib_cfg)),
             tuple(lib.lib_cfg.exclude),
             tuple(lib.lib_cfg.only),
+            lib.lib_cfg.opt_in,
             cfg.defaults.min_size_bytes,
             cfg.defaults.max_file_size_gb,
         )

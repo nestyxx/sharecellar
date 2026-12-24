@@ -17,8 +17,8 @@ const I18N = {
     sources: "Sites SharePoint", files: "fichiers", last_sync: "Inventaire", never_synced: "pas encore synchronisé",
     recent_runs: "Derniers passages", jobs: "Actions demandées", status: "Statut", size: "Taille", modified: "Modifié",
     name: "Nom", actions: "Actions", search: "Rechercher", state: "État", all: "Tous", path: "Chemin", library: "Bibliothèque",
-    s_active: "actif", s_archivable: "archivable", s_pinned: "épinglé", s_archived: "archivé", s_stub: "raccourci", s_stored: "en copie seule (SharePoint intact)",
-    pin: "Ne jamais archiver", unpin: "Retirer l'épinglage", pinned_by: "Épinglé via", retention_custom: "Rétention personnalisée…",
+    s_active: "actif", s_archivable: "archivable", s_off: "non archivé", s_on: "activé", s_partial: "en partie", s_archived: "archivé", s_stub: "raccourci", s_stored: "en copie seule (SharePoint intact)",
+    choose_on: "Archiver", choose_off: "Ne pas archiver", choose_all: "Tout archiver", choose_none: "Ne rien archiver", retention_custom: "Rétention personnalisée…",
     archive_now: "Archiver maintenant", restore: "Restaurer", open_sp: "Ouvrir dans SharePoint",
     nas_modified: "Modifié sur le NAS", nas_missing: "Introuvable sur le NAS", push_nas: "Remonter la version du NAS",
     confirm_push_nas: "Ce fichier a été modifié sur le NAS. Remonter CETTE version dans SharePoint (elle sera datée de sa dernière modification réelle) ?",
@@ -30,8 +30,8 @@ const I18N = {
     confirm_archive: "Archiver ce fichier maintenant ?", confirm_restore: "Restaurer ce fichier dans SharePoint ?",
     queued: "Action mise en file d'attente.", dryrun_note: "Mode simulation : l'action sera enregistrée mais rien ne sera modifié.",
     cancel: "Annuler", ok: "Valider", close: "Fermer", delete: "Supprimer", save: "Enregistrer", saved: "Enregistré",
-    export_yaml: "Exporter en YAML", rule_kind: "Type", never: "Ne jamais archiver", retention: "Rétention", note: "Note",
-    rules_help: "Les dossiers épinglés ne sont jamais archivés ; une durée de rétention peut être fixée dossier par dossier.",
+    export_yaml: "Exporter en YAML", rule_kind: "Type", never: "Ne pas archiver", always: "Archiver", retention: "Rétention", note: "Note",
+    rules_help: "Les choix faits dans l'Explorateur (archiver ou non) et les durées de rétention fixées dossier par dossier.",
     verify: "Vérifier l'intégrité", plan_title: "Plan d'archivage", plan_count: "fichiers à archiver", plan_skipped: "Exclus", plan_confirm: "Autoriser les suppressions",
     plan_confirm_help: "Les suppressions dans SharePoint restent bloquées tant que vous ne les autorisez pas ici, après avoir relu ce plan. L'autorisation ne vaut que pour les bibliothèques de ce plan : un site ajouté ensuite, ou une rétention raccourcie, demande une nouvelle relecture. Saisissez votre mot de passe pour confirmer.",
     confirmed: "Suppressions autorisées", not_confirmed: "Suppressions non autorisées", revoke: "Révoquer l'autorisation",
@@ -61,8 +61,13 @@ const I18N = {
     site_url_hint: "Par exemple https://contoso.sharepoint.com/sites/Compta", find_site: "Rechercher le site", pick_libs: "Bibliothèques à archiver",
     nas_folder: "Dossier sur le NAS", nas_auto: "Dossier au nom du site (automatique)", nas_sub: "Dossier avec un autre nom",
     nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Comme le site",
-    only_label: "Archiver seulement ces dossiers", only_hint: "Un dossier par ligne, comme dans SharePoint (ex. Comptabilité/2019). Vide : toute la bibliothèque.", only_short: "Limité à", only_missing: "Introuvable dans l'inventaire, rien n'y sera archivé :",
-    plan_only: "Archivage limité à certains dossiers", bins: "Corbeilles SharePoint", bin1: "Corbeille du site", bin2: "2e niveau",
+    pick_hint: "Cochez ce qui doit être archivé, décochez ce qui doit rester dans SharePoint. La rétention et les exclusions s'appliquent ensuite à ce qui est coché.",
+    pick_library: "Toute la bibliothèque", pick_label: "Archiver", to_archive: "à archiver aujourd'hui", nothing_chosen: "Rien n'est coché : rien ne sera archivé.",
+    mixed_title: "Des choix différents à l'intérieur", mixed_text: "élément(s) à l'intérieur ont un autre choix. Votre réponse les remplacera.",
+    review_needed: "La suppression de ce que vous venez d'ajouter attend que vous relisiez le plan (Plan & autorisation).",
+    choice_all: "Archivage : toute la bibliothèque", choice_all_but: "Archivage : toute la bibliothèque, sauf", choice_some: "Archivage :", choice_none: "Rien de choisi pour l'archivage", choose_in_explorer: "Choisir dans l'Explorateur",
+    pick_later: "Ce qui est archivé se choisit ensuite dans l'Explorateur. Un site ajouté ici n'archive rien tant que vous n'avez rien coché.",
+    plan_choices: "Choix dans l'Explorateur", bins: "Corbeilles SharePoint", bin1: "Corbeille du site", bin2: "2e niveau",
     bins_hint: "Les vider libère de la place, mais ce qui en sort n'est plus récupérable depuis SharePoint. Le 2e niveau est réservé aux administrateurs du site.",
     exclusions: "Exclusions (une par ligne, ex. **/Modèles/**)", will_land: "Les fichiers seront rangés dans", site_paused: "En pause", site_active: "Actif",
     confirm_remove_site: "Retirer ce site de la configuration ? Aucun fichier n'est supprimé.", remove: "Retirer", paused_help: "Un site en pause n'est ni synchronisé ni archivé.",
@@ -106,9 +111,9 @@ function searchField(attrs) {
 }
 // « 5y » → « 5 ans », « 18m » → « 18 mois », « 90d » → « 90 jours » (affichage seulement).
 const retFr = (v) => { const m = /^(\d+)\s*([ymd])$/i.exec(v || ""); return m ? m[1] + " " + ({ y: +m[1] > 1 ? "ans" : "an", m: "mois", d: +m[1] > 1 ? "jours" : "jour" })[m[2].toLowerCase()] : (v || "—"); };
-const SKIP_FR = { pinned: "épinglé", checked_out: "extrait (en cours de modification)", modified_during_archive: "modifié pendant l'archivage", modified_since_detection: "modifié depuis la détection",
+const SKIP_FR = { pinned: "écarté de l'archivage", checked_out: "extrait (en cours de modification)", modified_during_archive: "modifié pendant l'archivage", modified_since_detection: "modifié depuis la détection",
   retention_label: "étiquette de rétention", retention_label_unreadable: "étiquette illisible", gone: "disparu de SharePoint", no_longer_eligible: "plus assez ancien", no_remote_hash: "sans empreinte SharePoint",
-  outside_selection: "hors des dossiers retenus", excluded_glob: "exclu par un motif", below_min_size: "trop petit", above_max_size: "trop volumineux", no_modified_date: "sans date de modification", stub: "raccourci ShareCellar", not_a_file: "pas un fichier" };
+  outside_selection: "non choisi pour l'archivage", excluded_glob: "exclu par un motif", below_min_size: "trop petit", above_max_size: "trop volumineux", no_modified_date: "sans date de modification", stub: "raccourci ShareCellar", not_a_file: "pas un fichier" };
 const skipLabel = (k) => SKIP_FR[k] || k;
 const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)] || a.slice(6)) : a.startsWith("skipped:") ? "ignoré : " + skipLabel(a.slice(8)) : ACTION_LABEL.fr[a] || a);
 
@@ -346,7 +351,7 @@ async function viewOverview() {
         const pct = l.quota_total ? Math.min(100, (100 * l.quota_used) / l.quota_total) : 0;
         const bar = h("div", { class: "bar", role: "img", "aria-label": pct.toFixed(1) + " %" }, h("span", {})); bar.firstChild.style.width = Math.max(pct, 0.5) + "%";
         return h("div", { class: "lib", style: null },
-          h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtCount(l.files)), onlyLine(l)),
+          h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, fmtCount(l.files)), choiceLine(l)),
           h("div", {}, h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(o, l.path || "/")), l.quota_total ? [bar, h("div", { class: "muted small" }, fmtSize(l.quota_used) + " / " + fmtSize(l.quota_total))] : null),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.retention))),
           h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived_files)), h("span", { class: "muted" }, " · " + fmtSize(l.archived_bytes))));
@@ -358,7 +363,17 @@ async function viewOverview() {
     o.jobs.length ? [sectionTitle(t("jobs")), jobsTable(o.jobs)] : null,
   ]);
 }
-const onlyLine = (l) => (l.only && l.only.length ? h("div", { class: "small only" }, ic("filter_alt", "sm"), t("only_short") + " : " + l.only.map((f) => "/" + f).join(", ")) : null);
+// Ce qui a été choisi pour une bibliothèque, en une ligne.
+const names = (list) => list.slice(0, 3).map((f) => "/" + f).join(", ") + (list.length > 3 ? " …" : "");
+function choiceText(c) {
+  if (c.all) return c.off.length ? t("choice_all_but") + " " + names(c.off) : t("choice_all");
+  return c.on.length ? t("choice_some") + " " + names(c.on) + (c.off.length ? " (sauf " + names(c.off) + ")" : "") : t("choice_none");
+}
+function choiceLine(l) {
+  if (!l.choice) return null;
+  return h("div", { class: "small choice" }, ic("checklist", "sm"), h("span", {}, choiceText(l.choice), " · ",
+    h("a", { href: "#/explorer", onclick: () => sessionStorage.setItem("sc_lib", l.id) }, t("choose_in_explorer"))));
+}
 // Les deux corbeilles d'un site : de simples liens, chacun y agit avec ses propres droits SharePoint.
 function binsRow(siteUrl) {
   const link = (page, label, icon) => h("a", { class: "btn", href: siteUrl.replace(/\/+$/, "") + "/_layouts/15/" + page, target: "_blank", rel: "noopener noreferrer" }, ic(icon, "sm"), label);
@@ -387,6 +402,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(
 
 async function viewExplorer() {
   const ov = await api("/overview");
+  ov.libraries = ov.libraries.filter((l) => l.configured); // une bibliothèque retirée des réglages n'a plus d'arborescence
   if (!ov.libraries.length) { shell("explorer", [pageHead(t("explorer"), t("sub_overview")), callout("", "info", t("explorer_empty"), " ", h("a", { href: "#/settings" }, t("settings")))]); return; }
   const libId = Number(sessionStorage.getItem("sc_lib")) || ov.libraries[0].id;
   const pick = (id) => { sessionStorage.setItem("sc_lib", id); render(); };
@@ -403,11 +419,46 @@ async function viewExplorer() {
       h("div", { class: "age-filter", title: t("age_note") }, ic("history", "sm"), h("label", { for: "age" }, t("older_than")), age)),
     body]);
   if (view === "old") { await drawOld(cur.id, years, body); return; }
-  const treeRoot = h("ul", { class: "tree", role: "tree", "aria-label": t("explorer") });
-  body.replaceChildren(h("div", { class: "table-wrap" },
-    h("div", { class: "tree-head", "aria-hidden": "true" }, h("span", {}, t("name")), h("span", {}, t("modified")), h("span", { class: "num" }, t("size")), h("span", {}, t("status")), h("span", {})),
-    treeRoot));
-  await loadChildren(cur.id, "", treeRoot);
+  // Après un choix, tout est redessiné à part puis remplacé : les dossiers ouverts le restent.
+  const draw = async () => {
+    const treeRoot = h("ul", { class: "tree", role: "tree", "aria-label": t("explorer") });
+    const data = await loadChildren(cur.id, "", treeRoot, SHOWN.get(cur.id + "|") || 0);
+    body.replaceChildren(h("p", { class: "muted" }, t("pick_hint")), h("div", { class: "table-wrap" },
+      data ? libraryRow(cur, data) : null,
+      h("div", { class: "tree-head", "aria-hidden": "true" }, h("span", {}, t("name")), h("span", {}, t("modified")), h("span", { class: "num" }, t("size")), h("span", {}, t("status")), h("span", {})),
+      treeRoot));
+  };
+  redrawTree = draw;
+  await draw();
+}
+let redrawTree = async () => {};
+const OPEN = new Set();    // dossiers dépliés (« bibliothèque|chemin »)
+const SHOWN = new Map();   // nombre d'éléments affichés par dossier, au-delà de la première page
+function pickBox(libId, item, refresh, label) {
+  const box = h("input", { type: "checkbox", class: "pick", "aria-label": t("pick_label") + " : " + label,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); safe(toggleChoice)(libId, item, refresh); } });
+  box.checked = item.selected && !item.mixed;
+  box.indeterminate = item.mixed > 0;
+  return box;
+}
+async function choose(libId, item, archive, refresh) {
+  const d = await api("/selection", { method: "POST", body: { library_id: libId, path: item.path, archive } });
+  if (d.needs_review) toast(t("review_needed"));
+  await refresh();
+}
+async function toggleChoice(libId, item, refresh) {
+  if (!item.mixed) return choose(libId, item, !item.selected, refresh);
+  const answer = await openDialog(t("mixed_title"), [h("p", {}, item.mixed + " " + t("mixed_text"))],
+    { buttons: [{ label: t("cancel"), value: "", icon: "close" }, { label: t("choose_none"), value: "off" }, { label: t("choose_all"), value: "on", primary: true, icon: "check" }] });
+  if (answer) await choose(libId, item, answer === "on", refresh);
+}
+// Première ligne de l'arborescence : la bibliothèque entière, et ce que le choix donne.
+function libraryRow(lib, data) {
+  const root = { path: "", selected: data.selected, mixed: data.mixed };
+  const chosen = data.to_archive;
+  return h("div", { class: "tree-root" },
+    h("label", { class: "check" }, pickBox(lib.id, root, () => redrawTree(), lib.name), h("strong", {}, t("pick_library") + " « " + lib.name + " »")),
+    h("span", { class: "muted small" }, !data.selected && !data.mixed ? t("nothing_chosen") : chosen ? fmtCount(chosen.files) + " " + t("to_archive") + " · " + fmtSize(chosen.bytes) : ""));
 }
 // Liste à plat des fichiers archivables (ou plus anciens que l'âge choisi).
 async function drawOld(libId, years, host, offset = 0) {
@@ -437,11 +488,14 @@ const childCount = (ul) => ul.querySelectorAll(":scope > li[role=treeitem]").len
 async function loadChildren(libId, path, ul, want = 0) {
   ul.replaceChildren(h("li", { class: "muted", style: null }, h("div", { class: "node" }, t("loading"))));
   let data;
-  try { data = await api(treeUrl(libId, path, 0, Math.min(2000, Math.max(PAGE, want)))); } catch (e) { ul.replaceChildren(h("li", { class: "b-bad" }, e.message)); return; }
+  try { data = await api(treeUrl(libId, path, 0, Math.min(2000, Math.max(PAGE, want)))); } catch (e) { ul.replaceChildren(h("li", { class: "b-bad" }, e.message)); return null; }
   ul.replaceChildren();
   if (!data.items.length) ul.append(h("li", { class: "muted", role: "none" }, h("div", { class: "node" }, t("folder_empty"))));
-  for (const it of data.items) ul.append(treeNode(libId, it));
+  const nodes = data.items.map((it) => treeNode(libId, it));
+  ul.append(...nodes);
   moreRow(libId, path, ul, data.total);
+  await Promise.all(nodes.map((n) => n.ready));
+  return data;
 }
 // Ligne « Afficher la suite » en bas d'un dossier qui a plus d'éléments que ceux affichés.
 function moreRow(libId, path, ul, total) {
@@ -453,37 +507,49 @@ function moreRow(libId, path, ul, total) {
     const d = await api(treeUrl(libId, path, shown, PAGE));
     row.remove();
     for (const it of d.items) ul.append(treeNode(libId, it));
+    SHOWN.set(libId + "|" + path, childCount(ul));
     if (d.items.length) moreRow(libId, path, ul, d.total);
   }) }, ic("expand_more", "sm"), t("more_left"));
   row.append(h("div", { class: "node-more" }, btn, h("span", { class: "muted small" }, fmtNum(shown) + " " + t("page_of") + " " + fmtNum(total))));
   ul.append(row);
 }
 function badge(it) {
-  const cls = { active: "b-active", archivable: "b-archivable", pinned: "b-pinned", archived: "b-archived", stub: "b-archived" }[it.status];
+  if (it.folder && it.status !== "archived") {
+    const state = it.mixed ? "partial" : it.status === "off" ? "off" : "on";
+    return h("span", { class: "badge " + { partial: "b-archivable", off: "b-pinned", on: "b-archived" }[state] }, t("s_" + state));
+  }
+  const cls = { active: "b-active", archivable: "b-archivable", off: "b-pinned", archived: "b-archived", stub: "b-archived" }[it.status];
   let text = t("s_" + it.status);
-  if (it.status === "active" && it.due && !it.folder) text += " → " + fmtDate(it.due);
+  if (it.status === "active" && it.due) text += " → " + fmtDate(it.due);
   return h("span", { class: "badge " + cls }, text);
 }
 function treeNode(libId, it) {
+  const key = libId + "|" + it.path;
   const li = h("li", { role: "treeitem", "aria-expanded": it.folder ? "false" : null });
   const childUl = h("ul", { role: "group" });
   childUl.hidden = true;
   const arrow = h("span", { class: "ms sm", "aria-hidden": "true" }, it.folder ? "chevron_right" : "");
+  const show = async (open) => {
+    li.setAttribute("aria-expanded", String(open)); arrow.textContent = open ? "expand_more" : "chevron_right";
+    childUl.hidden = !open;
+    if (open) OPEN.add(key); else OPEN.delete(key);
+    if (open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl, SHOWN.get(key) || 0);
+  };
   const twisty = h("button", { class: "twisty" + (it.folder ? "" : " leaf"), "aria-label": it.name, tabindex: it.folder ? "0" : "-1",
-    onclick: async (e) => { e.stopPropagation(); if (!it.folder) return;
-      const open = li.getAttribute("aria-expanded") === "true";
-      li.setAttribute("aria-expanded", String(!open)); arrow.textContent = open ? "chevron_right" : "expand_more";
-      childUl.hidden = open; if (!open && !childUl.childElementCount) await loadChildren(libId, it.path, childUl); } }, arrow);
+    onclick: async (e) => { e.stopPropagation(); if (it.folder) await show(li.getAttribute("aria-expanded") !== "true"); } }, arrow);
   const extra = it.folder && it.old_files ? h("span", { class: "old-pill" }, it.old_files + " " + (it.old_files > 1 ? t("old_files") : "ancien") + " · " + fmtSize(it.old_bytes)) : null;
-  const reload = () => loadChildren(libId, it.path.split("/").slice(0, -1).join("/"), li.parentElement, childCount(li.parentElement));
   const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, retFr(it.retention_rule)) : null;
-  const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, reload); } }, ic("more_horiz"));
-  const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, reload); } },
-    h("span", { class: "name" }, twisty, ic(it.folder ? "folder" : "description", it.folder ? "folder-ic" : ""), h("span", { class: "label" }, h("span", {}, it.name), extra, rule)),
+  const refresh = () => redrawTree();
+  // ce qui est déjà sur le NAS ne se choisit plus : on le restaure
+  const box = it.status === "archived" || it.status === "stub" ? h("span", { class: "pick-none" }) : pickBox(libId, it, refresh, it.name);
+  const menuBtn = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name, onclick: (e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left - 240, r.bottom, libId, it, refresh); } }, ic("more_horiz"));
+  const row = h("div", { class: "node", oncontextmenu: (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY, libId, it, refresh); } },
+    h("span", { class: "name" }, twisty, box, ic(it.folder ? "folder" : "description", it.folder ? "folder-ic" : ""), h("span", { class: "label" }, h("span", {}, it.name), extra, rule)),
     h("span", { class: "muted" }, fmtDate(it.modified)), h("span", { class: "num" }, it.folder ? fmtSize(it.bytes) : fmtSize(it.size)),
-    h("span", {}, badge(it), it.status === "pinned" && it.pinned_by !== undefined && it.pinned_by !== it.path ? h("span", { class: "muted small" }, " (/" + it.pinned_by + ")") : null),
+    h("span", {}, badge(it)),
     menuBtn);
   li.append(row, childUl);
+  li.ready = it.folder && OPEN.has(key) ? show(true) : null;
   return li;
 }
 async function openMenu(x, y, libId, it, refresh) {
@@ -505,16 +571,19 @@ async function openMenu(x, y, libId, it, refresh) {
         const r = await api("/restore-folder", { method: "POST", body: { ...q, confirm: true } }); toast(r.queued + " " + t("queued"));
       }
     }]);
-  if (own("never")) items.push([t("unpin"), "push_pin", async () => { await api("/rules/" + own("never").id, { method: "DELETE" }); await refresh(); }]);
-  else if (it.status === "pinned") items.push([t("pinned_by") + " /" + (it.pinned_by || ""), "push_pin", null]);
-  else if (it.status !== "archived") items.push([t("pin"), "push_pin", async () => { await api("/rules", { method: "POST", body: { library_id: libId, path: it.path, kind: "never" } }); await refresh(); }]);
+  if (it.status !== "archived" && it.status !== "stub") {
+    const on = () => choose(libId, it, true, refresh), off = () => choose(libId, it, false, refresh);
+    if (it.mixed) items.push([t("choose_all"), "check_box", on], [t("choose_none"), "check_box_outline_blank", off]);
+    else if (it.status === "off") items.push([t("choose_on"), "check_box", on]);
+    else items.push([t("choose_off"), "check_box_outline_blank", off]);
+  }
   if (it.folder) items.push([t("retention_custom"), "timer", async () => {
     const sel = ageSelect({ id: "dlg-age" }, (own("retention") || {}).value || "5y");
     const r = await openDialog(t("retention_custom"), [h("div", { class: "field" }, h("label", { for: "dlg-age" }, t("retention_prompt")), sel)],
       { buttons: [{ label: t("cancel"), value: "", icon: "close" }, { label: t("ok"), value: "ok", primary: true, icon: "check" }] });
     if (r === "ok") { await api("/rules", { method: "POST", body: { library_id: libId, path: it.path, kind: "retention", value: sel.value } }); await refresh(); } }]);
   if (own("retention")) items.push(["Retirer la rétention personnalisée", "timer_off", async () => { await api("/rules/" + own("retention").id, { method: "DELETE" }); await refresh(); }]);
-  if (!it.folder && it.status !== "archived" && it.status !== "pinned")
+  if (!it.folder && it.status !== "archived" && it.status !== "off")
     items.push([t("archive_now"), "archive", async () => { if (await confirmDialog(t("confirm_archive") + " " + it.name, h("p", { class: "muted" }, SESSION.mode === "dry-run" ? t("dryrun_note") : ""))) {
       const r = await api("/items/archive", { method: "POST", body: { library_id: libId, item_ids: [it.id] } }); toast(r.dry_run ? t("dryrun_note") : t("queued")); } }]);
   if (it.web_url && !it.folder) items.push([t("open_sp"), "open_in_new", () => window.open(it.web_url, "_blank", "noopener")]);
@@ -624,13 +693,14 @@ async function viewRules() {
   shell("rules", [pageHead(t("rules"), t("rules_help"),
     h("button", { onclick: safe(async () => { const y = await api("/rules/export"); const a = h("a", { href: URL.createObjectURL(new Blob([y], { type: "text/yaml" })), download: "sharecellar-rules.yaml" }); document.body.append(a); a.click(); a.remove(); }) }, ic("download", "sm"), t("export_yaml"))),
     rules.length ? tableOf([t("library"), t("path"), t("rule_kind"), t("note"), ""], rules.map((r) => h("tr", {}, h("td", {}, r.library), h("td", {}, h("span", { class: "pill-code" }, "/" + r.path)),
-      h("td", {}, r.kind === "never" ? h("span", { class: "badge b-pinned" }, t("never")) : h("span", { class: "badge b-archivable" }, t("retention") + " " + retFr(r.value))), h("td", { class: "muted" }, (r.note || "") + (r.created_by ? " (" + r.created_by + ")" : "")),
+      h("td", {}, r.kind === "never" ? h("span", { class: "badge b-pinned" }, t("never")) : r.kind === "always" ? h("span", { class: "badge b-archived" }, t("always")) : h("span", { class: "badge b-archivable" }, t("retention") + " " + retFr(r.value))), h("td", { class: "muted" }, (r.note || "") + (r.created_by ? " (" + r.created_by + ")" : "")),
       h("td", { class: "num" }, h("button", { class: "danger", onclick: safe(async () => { await api("/rules/" + r.id, { method: "DELETE" }); render(); }) }, ic("delete", "sm"), t("delete")))))) : h("p", { class: "muted" }, t("none"))]);
 }
 
 // ------------------------------------------------------------------ plan
 async function viewPlan() {
   const p = await api("/plan?limit=" + PAGE);
+  const limited = p.choices.filter((c) => !c.all || c.off.length); // là où tout n'est pas pris
   const rows = h("div", {});
   const drawRows = (d) => rows.replaceChildren(d.items.length ? tableOf([t("library"), t("path"), t("size"), t("modified"), t("retention")], d.items.map((i) => h("tr", {}, h("td", {}, i.library), h("td", {}, h("div", { class: "pathcell" }, i.path)), h("td", { class: "num" }, fmtSize(i.size)), h("td", {}, fmtDate(i.modified)), h("td", { class: "muted" }, i.rule))), [2]) : h("p", { class: "muted" }, t("none")),
     pager(d.offset, d.items.length, d.count, d.offset + d.items.length < d.count, safe(async (to) => { drawRows(await api("/plan?limit=" + PAGE + "&offset=" + to)); rows.scrollIntoView({ block: "nearest" }); })));
@@ -640,7 +710,7 @@ async function viewPlan() {
     if (pw) { await api("/confirm-deletions", { method: "POST", body: { plan_id: p.plan_id, password: pw } }); toast(t("confirmed")); render(); } }) }, ic("lock_open", "sm"), t("plan_confirm"));
   shell("plan", [pageHead(t("plan_title"), t("sub_plan"), confirmBtn, p.confirmed ? h("button", { onclick: safe(async () => { await api("/revoke-deletions", { method: "POST" }); render(); }) }, ic("lock", "sm"), t("revoke")) : null),
     !p.deletions_allowed ? callout("warn", "lock", t("deletions_blocked")) : null,
-    p.only.length ? callout("", "filter_alt", t("plan_only") + " — " + p.only.map((o) => o.library + " : " + o.folders.map((f) => "/" + f).join(", ")).join(" ; ")) : null,
+    limited.length ? callout("", "checklist", t("plan_choices") + " — " + limited.map((c) => c.library + " : " + choiceText(c).replace(/^Archivage : /, "")).join(" ; ")) : null,
     h("div", { class: "grid" },
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "Fichiers à archiver"), h("div", { class: "val" }, fmtNum(p.count)), h("div", { class: "sub" }, p.human)),
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, "Référence du plan"), h("div", { class: "val mono" }, p.plan_id.slice(0, 10)), h("div", { class: "sub" }, p.confirmed ? t("confirmed") : t("not_confirmed")))),
@@ -676,14 +746,14 @@ function settingsSources(S, host) {
       h("button", { class: "icon danger", disabled: !S.editable, title: t("remove"), "aria-label": t("remove") + " " + s.name, onclick: safe(async () => {
         if (await confirmDialog(t("confirm_remove_site"), h("p", { class: "muted" }, s.name), t("remove"))) { await api("/settings/sites?url=" + encodeURIComponent(s.url), { method: "DELETE" }); toast(t("saved")); render(); } }) }, ic("delete"))),
     s.libraries.map((l) => h("div", { class: "lib" },
-      h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtCount(l.files) : t("never_synced")), onlyLine(l)),
+      h("div", {}, h("div", { class: "name" }, ic("folder_open", "sm"), l.name), h("div", { class: "muted small" }, l.files != null ? fmtCount(l.files) : t("never_synced"))),
       h("div", { class: "route" }, ic("arrow_forward", "sm"), unc(S, l.path)),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("retention")), h("strong", {}, retFr(l.effective_retention))),
       h("div", { class: "small" }, h("div", { class: "muted" }, t("archived")), h("strong", {}, fmtNum(l.archived || 0))))))))
     : callout("", "info", t("explorer_empty")));
 }
 const siteBody = (s, over = {}) => ({ url: s.url, label: s.label || null, enabled: s.enabled, folder: s.folder, retention: s.retention, shortcuts: s.shortcuts,
-  libraries: s.libraries.map((l) => ({ name: l.name, retention: l.retention, exclude: l.exclude || [], folder: l.folder, only: l.only || [] })), ...over });
+  libraries: s.libraries.map((l) => ({ name: l.name, retention: l.retention, exclude: l.exclude || [], folder: l.folder, only: l.only || [], opt_in: !!l.opt_in })), ...over });
 
 async function siteDialog(S, existing) {
   const body = h("div", {});
@@ -720,12 +790,10 @@ async function siteDialog(S, existing) {
       const ret = ageSelect({ "aria-label": t("retention") + " " + n }, (h0 && h0.retention) || "", t("retention_inherit"));
       const fol = h("input", { value: (h0 && h0.folder) || "", autocomplete: "off", "aria-label": t("lib_folder") + " " + n });
       const exc = h("textarea", { rows: "2", "aria-label": t("exclusions") + " " + n }, (h0 && h0.exclude ? h0.exclude : []).join("\n"));
-      const only = h("textarea", { rows: "2", "aria-label": t("only_label") + " " + n }, (h0 && h0.only ? h0.only : []).join("\n"));
-      only.addEventListener("input", () => refreshPreview());
-      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("only_label")), only, h("div", { class: "hint" }, t("only_hint"))), h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field" }, h("label", {}, t("exclusions")), exc));
+      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field" }, h("label", {}, t("exclusions")), exc));
       opts.hidden = !on.checked;
       on.addEventListener("change", () => { opts.hidden = !on.checked; refreshPreview(); });
-      return { n, on, ret, fol, exc, only, node: h("div", { class: "libpick" }, h("div", { class: "row" }, h("label", { class: "check" }, on, ic("folder_open", "sm"), h("strong", {}, n))), opts) };
+      return { n, on, ret, fol, exc, h0, node: h("div", { class: "libpick" }, h("div", { class: "row" }, h("label", { class: "check" }, on, ic("folder_open", "sm"), h("strong", {}, n))), opts) };
     });
     const previewBox = h("div", { class: "preview" });
     const lines = (area) => area.value.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -733,7 +801,8 @@ async function siteDialog(S, existing) {
       url: state.found ? state.found.url : existing.url, label: label.value.trim() || null, enabled: existing ? existing.enabled : true,
       folder: folderMode.value === "auto" ? null : folderName.value.trim() || null, retention: siteRet.value || null,
       shortcuts: siteShort.value === "" ? null : siteShort.value === "yes",
-      libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value || null, folder: r.fol.value.trim() || null, exclude: lines(r.exc), only: lines(r.only) })),
+      libraries: libRows.filter((r) => r.on.checked).map((r) => ({ name: r.n, retention: r.ret.value || null, folder: r.fol.value.trim() || null, exclude: lines(r.exc),
+        only: (r.h0 && r.h0.only) || [], opt_in: r.h0 ? !!r.h0.opt_in : true })),
     });
     let timer = null;
     const refreshPreview = () => {
@@ -745,14 +814,14 @@ async function siteDialog(S, existing) {
         try {
           const r = await api("/settings/preview", { method: "POST", body: b });
           previewBox.className = "preview" + (r.ok ? "" : " bad");
-          previewBox.replaceChildren(...(r.ok ? [h("strong", {}, t("will_land")), ...r.paths.map((p) => h("div", { class: "route" }, ic("arrow_forward", "sm"), (r.paths.length > 1 ? p.library + "  →  " : "") + unc(S, p.path))), (r.missing || []).length ? h("div", { class: "warn-line" }, ic("warning", "sm"), t("only_missing") + " " + r.missing.join(", ")) : null].filter(Boolean) : [r.error]));
+          previewBox.replaceChildren(...(r.ok ? [h("strong", {}, t("will_land")), ...r.paths.map((p) => h("div", { class: "route" }, ic("arrow_forward", "sm"), (r.paths.length > 1 ? p.library + "  →  " : "") + unc(S, p.path)))] : [r.error]));
         } catch (e) { previewBox.className = "preview bad"; previewBox.textContent = e.message; }
       }, 200);
     };
     for (const el of [label, folderMode, folderName, siteRet]) el.addEventListener("input", refreshPreview);
     body.replaceChildren(stepper(2),
       h("div", { class: "field" }, h("label", { for: "sl" }, t("site_label")), label, h("div", { class: "hint" }, (f ? f.url : existing.url))),
-      h("h3", {}, t("pick_libs")), ...libRows.map((r) => r.node),
+      h("h3", {}, t("pick_libs")), h("p", { class: "muted small" }, t("pick_later")), ...libRows.map((r) => r.node),
       h("h3", {}, t("nas_folder")), h("div", { class: "field" }, folderMode), subField,
       h("div", { class: "field" }, h("label", { for: "sr" }, t("site_retention")), siteRet, h("div", { class: "hint" }, t("retention_hint"))),
       h("div", { class: "field" }, h("label", { for: "ss" }, t("site_shortcuts")), siteShort, h("div", { class: "hint" }, t("shortcuts_hint"))), previewBox);

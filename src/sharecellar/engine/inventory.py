@@ -106,6 +106,7 @@ def sync_library(
     """Run (or resume) a delta crawl for one library. Returns counters."""
     row = db.one("SELECT delta_link FROM libraries WHERE id=?", (lib.id,))
     delta_link = None if full else (row["delta_link"] if row else None)
+    _anchor_rules(db, lib)  # before anything moves, or is forgotten by a full crawl
     if full:
         db.execute("DELETE FROM items WHERE library_id=?", (lib.id,))
     seen = removed = 0
@@ -141,6 +142,7 @@ def sync_library(
             return sync_library(cfg, db, graph, lib, full=True)
         raise
     recompute_paths(db, lib)
+    _follow_rules(db, lib)
     quota = {}
     try:
         quota = graph.drive_quota(lib.drive_id)
@@ -151,6 +153,25 @@ def sync_library(
         (final_link or delta_link, iso(utcnow()), quota.get("used"), quota.get("total"), lib.id),
     )
     return {"changed": seen, "removed": removed}
+
+
+def _anchor_rules(db: Database, lib: Library) -> None:
+    """Tie each rule to the item its path designates, so that it can follow a rename."""
+    db.execute(
+        "UPDATE rules SET item_id=(SELECT i.item_id FROM items i WHERE i.library_id=rules.library_id "
+        "AND i.path=rules.path) WHERE library_id=? AND item_id IS NULL",
+        (lib.id,),
+    )
+
+
+def _follow_rules(db: Database, lib: Library) -> None:
+    """A renamed or moved folder keeps the choice and retention that were made for it."""
+    db.execute(
+        "UPDATE OR REPLACE rules SET path=(SELECT i.path FROM items i WHERE i.library_id=rules.library_id "
+        "AND i.item_id=rules.item_id) WHERE library_id=? AND EXISTS (SELECT 1 FROM items i WHERE "
+        "i.library_id=rules.library_id AND i.item_id=rules.item_id AND i.path<>rules.path)",
+        (lib.id,),
+    )
 
 
 def recompute_paths(db: Database, lib: Library) -> None:

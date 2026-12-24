@@ -150,6 +150,7 @@ class LibraryConfig(_Base):
     # Only these SharePoint folders are archived (empty: the whole library). A limit, never an
     # addition: retention, pins and exclusions still apply inside them.
     only: list[str] = Field(default_factory=list)
+    opt_in: bool = False  # true: nothing is archived until chosen (web explorer, or ``only``)
 
     @field_validator("folder")
     @classmethod
@@ -162,9 +163,6 @@ class LibraryConfig(_Base):
         paths = (str(x).replace("\\", "/").split("/") for x in v)
         cleaned = ("/".join(p.strip() for p in parts if p.strip()) for parts in paths)
         return [x for x in dict.fromkeys(cleaned) if x]
-
-    def selects(self, path: str) -> bool:
-        return not self.only or within(path, self.only)
 
     @field_validator("retention")
     @classmethod

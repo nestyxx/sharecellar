@@ -180,9 +180,9 @@ class Archiver:
                     if cat["state"] != "skipped":
                         continue  # already in flight / archived
                     recent = (utcnow() - (parse_iso(cat["updated_at"]) or utcnow())).days
-                    # a folder added to the selection is taken at once, not after the delay
+                    # what is chosen (again) is taken at once, not after the delay
                     if (cat["etag"] == cand.etag and recent < SKIP_RECHECK_DAYS
-                            and cat["error"] != "outside_selection"):  # fmt: skip
+                            and cat["error"] not in ("outside_selection", "pinned")):  # fmt: skip
                         continue
                     self.db.execute(
                         "UPDATE catalog SET state='detected', attempts=0, error=NULL, etag=?, "
@@ -204,12 +204,10 @@ class Archiver:
             lib = self._libs.get(r["library_id"])
             if lib is None:
                 continue
-            rules = planner.RuleSet.load(self.db, lib.id)
-            if rules.pinned_by(r["path"]) is not None or r["is_stub"]:
-                self._audit("skipped:pinned", lib, r["path"], iid, r["size"], detail="archivage immédiat refusé (élément épinglé)")  # fmt: skip
-                continue
-            if not lib.lib_cfg.selects(r["path"]):
-                self._audit("skipped:outside_selection", lib, r["path"], iid, r["size"], detail="archivage immédiat refusé (hors des dossiers retenus)")  # fmt: skip
+            rules = planner.RuleSet.load(self.db, lib.id, lib.lib_cfg)
+            if r["is_stub"] or not rules.selected(r["path"]):
+                why = "pinned" if rules.pinned_by(r["path"]) else "outside_selection"
+                self._audit(f"skipped:{why}", lib, r["path"], iid, r["size"], detail="archivage immédiat refusé (non choisi pour l'archivage)")  # fmt: skip
                 continue
             if self.db.one("SELECT 1 FROM catalog WHERE drive_id=? AND item_id=? AND state != 'skipped'", (lib.drive_id, iid)):  # fmt: skip
                 continue
@@ -302,11 +300,9 @@ class Archiver:
             raise Skip("not_a_file")
         if n["checked_out"]:
             raise Skip("checked_out")
-        rules = planner.RuleSet.load(self.db, lib.id)
-        if not lib.lib_cfg.selects(row["orig_path"]):
-            raise Skip("outside_selection")
-        if rules.pinned_by(row["orig_path"]) is not None:
-            raise Skip("pinned")
+        rules = planner.RuleSet.load(self.db, lib.id, lib.lib_cfg)
+        if not rules.selected(row["orig_path"]):
+            raise Skip("pinned" if rules.pinned_by(row["orig_path"]) else "outside_selection")
         modified = parse_iso(n["modified"])
         retention, rule_txt = planner.effective_retention(self.cfg, lib, rules, row["orig_path"])
         manual = (row["rule"] or "").startswith("manual")
@@ -600,12 +596,11 @@ class Archiver:
     def _recheck_rules_before_delete(self, row: Any, lib: Library, n: dict[str, Any]) -> None:
         """A copy may have been made long before the deletion (copy mode, an interrupted run):
         rules can have changed since. Re-apply the decision rules right before deleting."""
-        rules = planner.RuleSet.load(self.db, lib.id)
+        rules = planner.RuleSet.load(self.db, lib.id, lib.lib_cfg)
         reason: tuple[str, str] | None = None
-        if not lib.lib_cfg.selects(row["orig_path"]):
-            reason = ("outside_selection", "hors des dossiers retenus depuis la copie")
-        elif rules.pinned_by(row["orig_path"]) is not None:
-            reason = ("pinned", "épinglé (ne jamais archiver) depuis la copie")
+        if not rules.selected(row["orig_path"]):
+            why = "pinned" if rules.pinned_by(row["orig_path"]) else "outside_selection"
+            reason = (why, "retiré de l'archivage depuis la copie")
         else:
             retention, _ = planner.effective_retention(self.cfg, lib, rules, row["orig_path"])
             modified = parse_iso(n["modified"])
