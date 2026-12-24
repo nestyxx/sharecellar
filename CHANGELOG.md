@@ -2,6 +2,17 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [Non publié]
+
+### Ajouté
+- **Assistant de premier démarrage** (Paramètres → Connexion) : sans `tenant_id`, `client_id` ni `auth` dans `config.yaml`, ShareCellar démarre « non connecté » et l'interface génère le certificat (clé privée dans `/data/identity/`, jamais transmise), donne la partie publique à charger dans Entra, puis teste et active la connexion. Tenant et application sont ensuite verrouillés ; le certificat se renouvelle depuis la même page, après un test réussi.
+- **Tester la connexion** depuis l'interface (équivalent de `auth-check`), avec les erreurs Microsoft courantes expliquées en français.
+- Commande `sharecellar identity show|reset`.
+- `scripts/New-ShareCellarApp.ps1 -CertPath` : créer l'application avec le certificat de l'assistant.
+
+### Modifié
+- `config.example.yaml` : la connexion à Microsoft 365 est en commentaire. Une configuration existante qui la déclare ne change pas de comportement.
+
 ## [0.9.0] - 2026-12-24
 
 ### Ajouté

@@ -83,8 +83,8 @@ sharecellar demo         # faux SharePoint + vrai moteur et vraie interface → 
 
 ## Installation sur un NAS
 
-1. Créer l'application Entra et lui donner l'accès **lecture** au site — [docs/entra-setup.md](docs/entra-setup.md) (script `scripts/New-ShareCellarApp.ps1`).
-2. Déployer le conteneur — [docs/synology.md](docs/synology.md) (`docker-compose.example.yml`, `config.example.yaml`).
+1. Déployer le conteneur — [docs/synology.md](docs/synology.md) (`docker-compose.example.yml`, `config.example.yaml`).
+2. Ouvrir `http://<nas>:8080`, créer le compte avec le jeton du journal et suivre l'assistant **Connexion** : certificat, application Entra avec accès **lecture** au site, test — [docs/entra-setup.md](docs/entra-setup.md) (script `scripts/New-ShareCellarApp.ps1`, ou tout dans `config.yaml`).
 3. `sharecellar auth-check`, puis `sharecellar audit` (rapport en lecture seule : volume archivable par tranche d'âge).
 4. `plan` → `run` en `dry-run` → `copy` → `live`, selon [docs/testing.md](docs/testing.md).
 5. Créer un utilisateur web : `docker exec -it sharecellar sharecellar user add admin` (aucun mot de passe par défaut), puis
@@ -101,7 +101,7 @@ peut aussi être remonté en un clic. Détails : [docs/nas-edits.md](docs/nas-ed
 ## Commandes
 
 `auth-check` · `sync` · `audit` · `plan` · `run [--mode]` · `confirm-deletions` · `revoke-deletions` · `restore <réf>` ·
-`status` · `audit-verify` · `stop` / `resume` · `user` · `serve` · `demo` · `testdata`
+`status` · `audit-verify` · `stop` / `resume` · `user` · `identity show|reset` · `serve` · `demo` · `testdata`
 
 ## Documentation
 

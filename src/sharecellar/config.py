@@ -226,9 +226,10 @@ class WebConfig(_Base):
 
 
 class AppConfig(_Base):
-    tenant_id: str
-    client_id: str
-    auth: AuthConfig
+    # All three, or none: with none, the connection is set up from the web assistant (identity.py).
+    tenant_id: str | None = None
+    client_id: str | None = None
+    auth: AuthConfig | None = None
     graph_base_url: str = "https://graph.microsoft.com/v1.0"
     authority_host: str = "https://login.microsoftonline.com"
     data_dir: str = "/data"
@@ -241,6 +242,21 @@ class AppConfig(_Base):
     nas_edits: NasEditsConfig = Field(default_factory=NasEditsConfig)
     web: WebConfig = Field(default_factory=WebConfig)
     sites: list[SiteConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_identity(self) -> AppConfig:
+        given = [self.tenant_id, self.client_id, self.auth]
+        if any(given) and not all(given):
+            raise ValueError(
+                "tenant_id, client_id et auth vont ensemble : donnez les trois, ou aucun des trois "
+                "(la connexion se règle alors dans l'interface web)"
+            )
+        return self
+
+    @property
+    def configured(self) -> bool:
+        """True once the connection to Microsoft 365 is known."""
+        return self.auth is not None
 
     @model_validator(mode="after")
     def _check_layout(self) -> AppConfig:
@@ -330,6 +346,8 @@ class AppConfig(_Base):
 
     def read_client_secret(self) -> str:
         a = self.auth
+        if a is None:
+            raise ConfigError("aucun secret client configuré")
         if a.client_secret_file:
             return Path(a.client_secret_file).read_text(encoding="utf-8").strip()
         if a.client_secret_env:
@@ -353,7 +371,8 @@ def _format_errors(exc: ValidationError, source: str) -> str:
 
 SETTINGS_FILE = "settings.yaml"
 # What the web UI may manage (mode and deletion gates included, behind the password). Everything else
-# (tenant, certificate, paths, web access) stays in config.yaml, mounted read-only on the NAS.
+# (tenant, certificate, paths, web access) stays in config.yaml, mounted read-only on the NAS; a
+# config.yaml without any connection lets the assistant set one up, once (identity.py).
 # SHARECELLAR_FORCE_DRY_RUN and the kill switch file override whatever is chosen here.
 MANAGED_KEYS: dict[str, set[str] | None] = {
     "sites": None,  # the whole list
@@ -395,6 +414,14 @@ def merge_settings(base: dict, overlay: dict) -> dict:
     return out
 
 
+def effective_raw(base: dict, overlay: dict) -> dict:
+    """What the application really runs on: config.yaml, then the web settings, then the connection
+    set up from the web when config.yaml names none."""
+    from .identity import with_stored_identity
+
+    return with_stored_identity(merge_settings(base, overlay))
+
+
 def write_settings(data_dir: str | os.PathLike[str], settings: dict) -> None:
     p = settings_path(data_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -434,4 +461,4 @@ def build_config(raw: dict, source: str) -> AppConfig:
 def load_config(path: str | os.PathLike[str]) -> AppConfig:
     raw = load_raw(path)
     overlay = read_settings(raw.get("data_dir") or "/data")
-    return build_config(merge_settings(raw, overlay) if overlay else raw, str(path))
+    return build_config(effective_raw(raw, overlay), str(path))

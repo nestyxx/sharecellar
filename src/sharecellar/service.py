@@ -13,14 +13,15 @@ from typing import Any
 
 from croniter import croniter
 
+from . import identity
 from .auditlog import MODES, AuditLog
 from .config import (
     MANAGED_KEYS,
     AppConfig,
     ConfigError,
     build_config,
+    effective_raw,
     load_raw,
-    merge_settings,
     read_settings,
     write_settings,
 )
@@ -50,6 +51,12 @@ def real_graph(cfg: AppConfig) -> GraphAPI:
     )
 
 
+def real_token(cfg: AppConfig) -> str:
+    from .graph.auth import TokenProvider
+
+    return TokenProvider(cfg).token()
+
+
 class Service:
     def __init__(
         self,
@@ -58,6 +65,7 @@ class Service:
         db: Database | None = None,
         audit: AuditLog | None = None,
         graph_factory: Callable[[AppConfig], GraphAPI] = real_graph,
+        token_factory: Callable[[AppConfig], str] = real_token,
         config_path: str | Path | None = None,
     ):
         self.cfg = cfg
@@ -66,6 +74,7 @@ class Service:
         self.db = db or Database(data / "state.db")
         self.audit = audit or AuditLog(cfg.journal_path, len(cfg.sites) > 1)
         self._graph_factory = graph_factory
+        self.token_factory = token_factory
         self._graph: GraphAPI | None = None
         self.run_lock = RunLock(data / "run.lock")
         self._stop = threading.Event()
@@ -107,7 +116,7 @@ class Service:
                 overlay[key] = {**overlay[key], **value}
             else:
                 overlay[key] = value
-        new = build_config(merge_settings(load_raw(self.config_path), overlay), "settings")
+        new = build_config(effective_raw(load_raw(self.config_path), overlay), "settings")
         if not croniter.is_valid(new.defaults.schedule):
             raise ConfigError(f"expression cron invalide : {new.defaults.schedule!r}")
         self.keep_archived_in_place(new)
@@ -141,11 +150,42 @@ class Service:
     def apply_config(self, new: AppConfig) -> None:
         """Swap the running configuration in place (the web layer and the scheduler share the object)."""
         could_delete = self.cfg.deletions_allowed
+        before = (self.cfg.tenant_id, self.cfg.client_id, self.cfg.auth)
         for name in AppConfig.model_fields:
             setattr(self.cfg, name, getattr(new, name))
         self.audit.multi_site = len(self.cfg.sites) > 1
-        if self.cfg.deletions_allowed != could_delete:
+        same_identity = before == (self.cfg.tenant_id, self.cfg.client_id, self.cfg.auth)
+        if self.cfg.deletions_allowed != could_delete or not same_identity:
             self._graph = None  # its read-only guard follows the mode: build it again
+
+    def adopt_identity(self, tenant_id: str, client_id: str, cert_id: str, who: str) -> None:
+        """Put in use a connection Microsoft has just accepted (first set-up or new certificate).
+
+        A first connection always starts in simulation with nothing authorised, and this is done
+        before the connection exists on disk: a crash in between cannot leave a live instance.
+        """
+        if self.config_path is None:
+            raise ConfigError(
+                "cette instance a été démarrée sans chemin de fichier de configuration"
+            )
+        first = not self.cfg.configured
+        if first:
+            if self.cfg.defaults.mode != "dry-run" or self.cfg.safety.allow_deletions:
+                self.update_settings(
+                    {"defaults": {"mode": "dry-run"}, "safety": {"allow_deletions": False}}, who
+                )
+            self.revoke_deletions(who)
+        identity.activate(self.cfg.data_dir, tenant_id, client_id, cert_id)
+        raw = effective_raw(load_raw(self.config_path), read_settings(self.cfg.data_dir))
+        self.apply_config(build_config(raw, "identity"))
+        self.audit.event(
+            "identity_connected" if first else "certificate_renewed",
+            f"tenant {tenant_id}, application {client_id}, certificat {cert_id}",
+            actor=who,
+            mode=self.cfg.effective_mode,
+        )
+        if first and self.cfg.sites:
+            self.sync_in_background()
 
     def change_mode(self, mode: str, deletion_method: str, max_deletions: int, who: str) -> None:
         """Mode and deletion settings chosen in the web UI. Going live, or switching to permanent
@@ -207,6 +247,8 @@ class Service:
 
     def sync_in_background(self) -> None:
         """Read the inventory of newly added sites without making the person ask for it."""
+        if not self.cfg.configured:
+            return
 
         def work() -> None:
             try:
@@ -373,7 +415,8 @@ class Service:
                 nxt = croniter(expr, local_now()).get_next(datetime)
             if local_now() >= nxt:
                 try:
-                    self.run_now("schedule")
+                    if self.cfg.configured:  # nothing to archive before the set-up is done
+                        self.run_now("schedule")
                 except Exception as exc:  # noqa: BLE001
                     self.last_error = f"{type(exc).__name__}: {exc}"
                     log.exception("scheduled run crashed")

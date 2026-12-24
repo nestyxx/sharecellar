@@ -1,15 +1,19 @@
 # Configuration de ShareCellar — à copier dans /config/config.yaml.
 # Toutes les valeurs ci-dessous sont des exemples. Ne versionnez jamais votre vrai fichier (il est ignoré par git).
 
-tenant_id: "00000000-0000-0000-0000-000000000000"
-client_id: "00000000-0000-0000-0000-000000000000"
-
-auth:
-  type: certificate                  # certificate (recommandé) | secret
-  cert_path: /config/cert.pem        # certificat public déposé dans l'application Entra
-  key_path: /config/key.pem          # clé privée — à garder dans le volume /config en lecture seule
-  # type: secret
-  # client_secret_file: /config/client_secret.txt   # ou : client_secret_env: SHARECELLAR_CLIENT_SECRET
+# Connexion à Microsoft 365. Deux façons, au choix :
+#  - laisser ces lignes en commentaire : à la première ouverture, l'interface web propose un assistant
+#    (certificat généré sur le NAS, tenant et application saisis une fois) ;
+#  - les remplir ici : la connexion est alors fixée par ce fichier et l'interface ne peut que la tester.
+# tenant_id: "00000000-0000-0000-0000-000000000000"
+# client_id: "00000000-0000-0000-0000-000000000000"
+#
+# auth:
+#   type: certificate                  # certificate (recommandé) | secret
+#   cert_path: /config/cert.pem        # certificat public déposé dans l'application Entra
+#   key_path: /config/key.pem          # clé privée — à garder dans le volume /config en lecture seule
+#   # type: secret
+#   # client_secret_file: /config/client_secret.txt   # ou : client_secret_env: SHARECELLAR_CLIENT_SECRET
 
 # Les journaux lisibles (journal.log, runs.log, runs/) et le journal.jsonl infalsifiable sont écrits dans
 # <destination.root>/logs/ : ils sont conservés et sauvegardés avec l'archive.
@@ -18,7 +22,7 @@ auth:
 # Les sites, la rétention, la planification, le mode (simulation / copie / réel), la façon de supprimer, le
 # comportement des modifications faites sur le NAS et le chemin des raccourcis se gèrent aussi depuis l'interface
 # web (Paramètres). Ces choix sont stockés dans /data/settings.yaml et l'emportent sur ce fichier pour ces seules
-# clés. Restent ici : l'application Entra, le certificat, les chemins et l'accès web.
+# clés. Restent ici : les chemins et l'accès web.
 
 destination:
   root: /archive                     # dossier du NAS monté (la « cave ») : il contient un dossier par site

@@ -2,7 +2,8 @@
 
 Everything here edits ``<data_dir>/settings.yaml`` (see ``config.MANAGED_KEYS``). The mode and the
 deletion settings ask for the password to go live; credentials and paths are deliberately NOT
-editable from the web UI: they stay in the read-only ``config.yaml``.
+editable here: they stay in the read-only ``config.yaml``, or are set up once by the connection
+assistant (``identity_api``).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
-from ..config import ConfigError, build_config, load_raw, merge_settings, read_settings
+from ..config import ConfigError, build_config, effective_raw, load_raw, read_settings
 from ..graph.api import GraphError
 from ..service import Service
 from .security import verify_password
@@ -84,7 +85,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
                 "cette instance a été démarrée sans chemin de fichier de configuration"
             )
         overlay: dict[str, Any] = {"sites": sites, **(general or {})}
-        return build_config(merge_settings(load_raw(svc.config_path), overlay), "settings")
+        return build_config(effective_raw(load_raw(svc.config_path), overlay), "settings")
 
     def save(changes: dict[str, Any], who: str) -> None:
         try:
@@ -178,6 +179,10 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
                 422, "adresse attendue du type https://<société>.sharepoint.com/sites/<nom>"
             )
         url = f"https://{u.netloc}{u.path.rstrip('/')}"
+        if not cfg.configured:
+            raise HTTPException(
+                409, "connectez d'abord ShareCellar à Microsoft 365 (Paramètres → Connexion)"
+            )
         try:
             info = svc.graph.resolve_site(url)
             drives = svc.graph.list_drives(info["id"])

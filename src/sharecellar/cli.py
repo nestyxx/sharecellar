@@ -3,17 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import getpass
-import json
 import logging
 import os
-import shutil
 import sys
 from pathlib import Path
 
-from . import __version__
-from .config import AppConfig, ConfigError, load_config
+from . import __version__, identity
+from .authcheck import auth_check
+from .config import AppConfig, ConfigError, load_config, load_raw
 from .engine import planner
 from .engine.restore import RestoreError, find_catalog, restore
 from .graph.api import GraphError
@@ -51,82 +49,56 @@ def _p(msg: str = "") -> None:
 def cmd_auth_check(args: argparse.Namespace) -> int:
     svc = _service(args)
     cfg = svc.cfg
-    ok = True
     _p(f"ShareCellar {__version__} — mode : {cfg.effective_mode.upper()}")
-    # 1. token
-    try:
-        from .graph.auth import TokenProvider
-
-        token = TokenProvider(cfg).token()
-        claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
-        roles = claims.get("roles", [])
+    if not cfg.configured:
         _p(
-            f"[ok] jeton obtenu pour le tenant {claims.get('tid')} (application {claims.get('appid') or claims.get('azp')})"
+            "[xx] pas encore connecté à Microsoft 365 : ouvrez « Paramètres → Connexion » dans "
+            "l'interface web, ou renseignez config.yaml"
         )
-        _p(f"     rôles de l'application : {', '.join(roles) or 'aucun'}")
-        if "Sites.Selected" not in roles and not {"Sites.Read.All", "Sites.ReadWrite.All"} & set(
-            roles
-        ):  # noqa: E501
-            _p(
-                "[!!] ni Sites.Selected ni Sites.*.All n'est accordé (consentement administrateur manquant ?)"
-            )
-            ok = False
-        if {"Sites.Read.All", "Sites.ReadWrite.All", "Sites.FullControl.All"} & set(roles):
-            _p(
-                "[!!] permission large Sites.*.All détectée : préférez Sites.Selected (moindre privilège)"
-            )
-    except Exception as exc:  # noqa: BLE001
-        _p(f"[xx] échec de l'authentification : {type(exc).__name__}: {exc}")
         return 2
-    # 2. sites & libraries
-    graph = svc.graph
-    for site in cfg.sites:
-        try:
-            info = graph.resolve_site(site.url)
-            drives = {d["name"].lower(): d for d in graph.list_drives(info["id"])}
-            _p(f"[ok] site {site.url} -> '{info['name']}'")
-            for lib in site.libraries:
-                d = drives.get(lib.name.lower())
-                if not d:
-                    _p(
-                        f"[xx]   bibliothèque '{lib.name}' introuvable (disponibles : {', '.join(x['name'] for x in drives.values())})"
-                    )  # noqa: E501
-                    ok = False
-                    continue
-                root = graph.get_item(d["id"], "root")
-                q = graph.drive_quota(d["id"])
-                _p(
-                    f"[ok]   bibliothèque '{lib.name}' : lisible ; quota utilisé {human_size(q.get('used', 0))}"
-                    f" sur {human_size(q.get('total', 0))}"
-                    if root
-                    else f"[xx]   lecture impossible de '{lib.name}'"
-                )  # noqa: E501
-        except GraphError as exc:
-            _p(f"[xx] site {site.url}: {exc}")
-            ok = False
-    # 3. destination
-    root = Path(cfg.destination.root)
-    try:
-        root.mkdir(parents=True, exist_ok=True)
-        probe = root / ".sharecellar-probe"
-        probe.write_text("x")
-        probe.unlink()
+    lines, code = auth_check(cfg, lambda: svc.token_factory(cfg), lambda: svc.graph)
+    marks = {"ok": "[ok]", "warn": "[!!]", "fail": "[xx]", "info": "    "}
+    for level, message in lines:
+        _p(f"{marks[level]} {message}")
+    if code != 2:
+        _p("")
         _p(
-            f"[ok] dossier d'archive accessible en écriture : {root} ({human_size(shutil.disk_usage(root).free)} libres)"
+            "Non vérifiable sans écrire : le rôle « write » sur chaque site (nécessaire pour supprimer). En "
+            "mode « dry-run » ou « copy », ShareCellar n'écrit jamais dans SharePoint."
         )
-    except OSError as exc:
-        _p(f"[xx] dossier d'archive inaccessible en écriture : {exc}")
-        ok = False
-    if not cfg.destination.unc_prefix:
+    return code
+
+
+def cmd_identity(args: argparse.Namespace) -> int:
+    """The connection set up from the web assistant (kept in <data_dir>/identity)."""
+    raw = load_raw(args.config)  # not load_config: « reset » must work on a damaged identity
+    data_dir = raw.get("data_dir") or "/data"
+    if any(raw.get(k) for k in identity.KEYS):
+        _p("La connexion est réglée dans config.yaml : c'est là qu'elle se change.")
+        return 0 if args.action == "show" else 1
+    if args.action == "show":
+        found = identity.active(data_dir)
+        if not found:
+            _p("Aucune connexion : ouvrez « Paramètres → Connexion » dans l'interface web.")
+            return 0
+        cert = identity.certificate_info(identity.cert_files(data_dir, found["cert"])[0])
+        _p(f"tenant      : {found['tenant_id']}")
+        _p(f"application : {found['client_id']}")
         _p(
-            "[!!] destination.unc_prefix est vide : les raccourcis ne peuvent pas encore pointer vers le NAS"
+            f"certificat  : {found['cert']}"
+            + (f", expire le {cert['expires'][:10]}" if cert else "")
         )
-    _p("")
+        return 0
+    if not args.yes:
+        _p("Cela efface la connexion ET la clé privée. Relancez avec --yes pour confirmer.")
+        return 2
+    if not identity.reset(data_dir):
+        _p("Aucune connexion à effacer.")
+        return 0
     _p(
-        "Non vérifiable sans écrire : le rôle « write » sur chaque site (nécessaire pour supprimer). En "
-        "mode « dry-run » ou « copy », ShareCellar n'écrit jamais dans SharePoint."
+        "Connexion effacée. Redémarrez le conteneur, puis reconnectez ShareCellar dans l'interface web."
     )
-    return 0 if ok else 1
+    return 0
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
@@ -404,7 +376,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     svc = _service(args)
     cfg = svc.cfg
-    if not cfg.sites:
+    if not cfg.configured:
+        _p("Pas encore connecté à Microsoft 365 : ouvrez l'interface web pour suivre l'assistant.")
+    elif not cfg.sites:
         _p("Attention : aucun site configuré, l'interface sera vide.")
     svc.start_background()
     forced = (
@@ -462,6 +436,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "auth-check", help="vérifie le tenant, l'application, les permissions et les sites"
     ).set_defaults(fn=cmd_auth_check)  # noqa: E501
+    ident = sub.add_parser(
+        "identity", help="affiche ou efface la connexion réglée depuis l'interface web"
+    )
+    ident.add_argument("action", choices=["show", "reset"])
+    ident.add_argument("--yes", action="store_true", help="confirme l'effacement (clé comprise)")
+    ident.set_defaults(fn=cmd_identity)
     sub.add_parser("sync", help="actualise l'inventaire local (lecture seule)").set_defaults(
         fn=cmd_sync
     )
