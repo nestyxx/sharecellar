@@ -4,8 +4,18 @@ Toutes les modifications notables sont consignées ici. Format inspiré de Keep 
 
 ## [Non publié]
 
+### Ajouté
+- **Alertes par e-mail (SMTP) et par ntfy** (Paramètres → Alertes), chaque canal s'activant à part : un message à chaque échec (passage, inventaire, passage interrompu, envoi de fichiers en erreur) et avant l'expiration du certificat (60, 30, 14, 7 et 1 jours, puis à l'expiration). **Rapport quotidien** à activer, à l'heure choisie. Bouton de test ; un envoi qui échoue est signalé sur la *Vue d'ensemble*.
+- La *Vue d'ensemble* signale le dernier échec : passage en échec ou arrêté avant la fin, passage qui n'a pas pu démarrer, inventaire en erreur. Il reste affiché tant qu'aucun passage n'a réussi depuis, puis une ligne discrète le rappelle pendant 30 jours.
+- La *Vue d'ensemble* prévient quand le certificat Entra expire dans moins de 60 jours, et signale un certificat expiré ou illisible. Marche à suivre dans [docs/entra-setup.md](docs/entra-setup.md).
+
 ### Modifié
 - Paramètres → Mode et sécurité : « Suppressions maximum par passage » reste visible quel que soit le mode (grisé hors mode Réel), avec une explication plus claire.
+- Message en français quand le maximum de suppressions par passage est atteint.
+
+### Corrigé
+- Un passage coupé par un arrêt ou un redémarrage restait « en cours » pour toujours : il est désormais marqué en échec au démarrage suivant.
+- Une erreur survenue hors d'un passage n'était gardée qu'en mémoire, et jamais affichée ; celle d'un passage ou d'un inventaire lancé depuis l'interface n'était même pas retenue.
 
 ## [0.9.0] - 2026-12-24
 

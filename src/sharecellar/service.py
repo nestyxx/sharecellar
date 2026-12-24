@@ -13,6 +13,8 @@ from typing import Any
 
 from croniter import croniter
 
+from . import incidents
+from .alerts import Alerts
 from .auditlog import MODES, AuditLog
 from .config import (
     MANAGED_KEYS,
@@ -71,7 +73,20 @@ class Service:
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self.last_nas_scan: dict[str, int] | None = None
-        self.last_error: str | None = None
+        self.alerts = Alerts(cfg, self.db)
+
+    # ----------------------------------------------------------------- errors
+    @property
+    def last_error(self) -> str | None:
+        entry = incidents.stored_error(self.db)
+        return entry["message"] if entry else None
+
+    def record_error(self, kind: str, exc: Exception) -> None:
+        """A crash outside a run leaves no line in the runs table: keep it, restarts included."""
+        try:
+            incidents.record_error(self.db, kind, f"{type(exc).__name__}: {exc}")
+        except Exception:  # noqa: BLE001 - never hide the original error
+            log.exception("could not record the error")
 
     # --------------------------------------------------------- web-managed settings
     def settings_source(self) -> str:
@@ -189,21 +204,50 @@ class Service:
                 progress: Callable[[str], None] | None = None) -> int | None:  # fmt: skip
         if not self.run_lock.acquire(blocking=False):
             return None  # a run is already in progress
+        interrupted: list[int] = []
         try:
-            return Archiver(self.cfg, self.db, self.graph, self.audit, progress=progress).run(
-                trigger=trigger, force_items=force_items
+            try:
+                interrupted = self._close_interrupted()
+                archiver = Archiver(self.cfg, self.db, self.graph, self.audit, progress=progress)
+                run_id = archiver.run(trigger=trigger, force_items=force_items)
+            finally:
+                self.run_lock.release()
+        except Exception as exc:  # e.g. a missing certificate: no run was even opened
+            self.record_error("run", exc)
+            self.alerts.could_not_run("run", f"{type(exc).__name__}: {exc}")
+            raise
+        # messages are sent once the lock is free: a slow mail server never blocks the next run
+        self.alerts.interrupted(interrupted)
+        self.alerts.run_finished(run_id, expected_stop=archiver.expected_stop)
+        return run_id
+
+    def _close_interrupted(self) -> list[int]:
+        """A run the process did not live to finish stays « running » for good. Call with the lock
+        held: whatever is still marked so then is dead."""
+        ids = [r["id"] for r in self.db.query("SELECT id FROM runs WHERE status='running'")]
+        for run_id in ids:
+            note = "interrompu : ShareCellar s'est arrêté ou a redémarré pendant ce passage"
+            self.db.execute(
+                "UPDATE runs SET status='failed', finished_at=?, note=? WHERE id=?",
+                (iso(utcnow()), note, run_id),
             )
-        finally:
-            self.run_lock.release()
+            self.audit.event("run_interrupted", note, run_id=run_id, mode=self.cfg.effective_mode)
+        return ids
 
     def sync_only(self, progress: Callable[[str], None] | None = None) -> list[Library]:
-        with self.run_lock:
-            libs = self.libraries()
-            for lib in libs:
-                if progress:
-                    progress(f"inventaire : {lib.site_url} / {lib.name}")
-                sync_library(self.cfg, self.db, self.graph, lib)
-            return libs
+        try:
+            with self.run_lock:
+                libs = self.libraries()
+                for lib in libs:
+                    if progress:
+                        progress(f"inventaire : {lib.site_url} / {lib.name}")
+                    sync_library(self.cfg, self.db, self.graph, lib)
+                incidents.resolve_inventory_error(self.db)
+                return libs
+        except Exception as exc:
+            self.record_error("inventory", exc)
+            self.alerts.could_not_run("inventory", f"{type(exc).__name__}: {exc}")
+            raise
 
     def sync_in_background(self) -> None:
         """Read the inventory of newly added sites without making the person ask for it."""
@@ -211,8 +255,7 @@ class Service:
         def work() -> None:
             try:
                 self.sync_only()
-            except Exception as exc:  # noqa: BLE001
-                self.last_error = f"{type(exc).__name__}: {exc}"
+            except Exception:  # noqa: BLE001 - sync_only has recorded it
                 log.exception("inventory after a settings change failed")
 
         threading.Thread(target=work, name="sharecellar-inventory", daemon=True).start()
@@ -351,10 +394,17 @@ class Service:
     def start_background(self) -> None:
         if not croniter.is_valid(self.cfg.defaults.schedule):
             raise ValueError(f"expression cron invalide : {self.cfg.defaults.schedule!r}")
+        interrupted: list[int] = []
+        if self.run_lock.acquire(blocking=False):  # busy: a command line run is going on
+            try:
+                interrupted = self._close_interrupted()
+            finally:
+                self.run_lock.release()
         loops = (
             (self._scheduler_loop, "scheduler"),
             (self._jobs_loop, "jobs"),
             (self._nas_edits_loop, "nas-edits"),
+            (lambda: self._alerts_loop(interrupted), "alerts"),
         )
         for target, name in loops:
             t = threading.Thread(target=target, name=f"sharecellar-{name}", daemon=True)
@@ -374,8 +424,7 @@ class Service:
             if local_now() >= nxt:
                 try:
                     self.run_now("schedule")
-                except Exception as exc:  # noqa: BLE001
-                    self.last_error = f"{type(exc).__name__}: {exc}"
+                except Exception:  # noqa: BLE001 - run_now has recorded it
                     log.exception("scheduled run crashed")
                 nxt = croniter(expr, local_now()).get_next(datetime)
 
@@ -404,6 +453,14 @@ class Service:
             except Exception:  # noqa: BLE001
                 log.exception("NAS edits scan failed")
                 self.last_nas_scan = {}
+
+    def _alerts_loop(self, interrupted: list[int]) -> None:
+        self.alerts.interrupted(interrupted)
+        while not self._stop.wait(30):
+            try:
+                self.alerts.tick(self.next_run())
+            except Exception:  # noqa: BLE001
+                log.exception("periodic alerts failed")
 
     def _jobs_loop(self) -> None:
         while not self._stop.wait(3):

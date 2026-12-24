@@ -14,6 +14,25 @@ const I18N = {
     archived_files: "Fichiers archivés", freed: "Espace libéré", saving: "Économie estimée / mois", next_run: "Prochain passage",
     run_now: "Lancer maintenant", sync: "Actualiser l'inventaire", kill_on: "Arrêt d'urgence", kill_off: "Lever l'arrêt d'urgence",
     killed: "ARRÊT D'URGENCE ACTIF : plus aucune action ne sera lancée.", running: "Un traitement est en cours…",
+    /* alertes */
+    al_send_failed: "L'envoi des alertes échoue", al_settings: "Régler les alertes",
+    al_what: "Ce qui est envoyé", al_what_help: "Dès qu'un canal est activé, un message part à chaque échec (passage, inventaire, passage interrompu) et avant l'expiration du certificat.",
+    al_name: "Nom de cette installation", al_name_hint: "Repris dans l'objet des messages, pour reconnaître le client.",
+    al_daily: "Rapport quotidien", al_daily_hint: "Un résumé des dernières 24 heures. S'il n'arrive plus, le NAS ou le conteneur est arrêté.",
+    al_time: "Heure d'envoi", al_email: "E-mail (SMTP)", al_email_on: "Envoyer par e-mail", al_host: "Serveur SMTP", al_port: "Port",
+    al_security: "Chiffrement", al_none: "Aucun (relais local sans mot de passe)", al_user: "Compte", al_user_hint: "Vide si le serveur n'en demande pas.",
+    al_password: "Mot de passe", al_kept: "Enregistré (laisser vide pour le conserver)", al_sender: "Adresse d'expéditeur",
+    al_to: "Destinataires", al_to_hint: "Une adresse par ligne, ou séparées par des virgules.",
+    al_ntfy: "Notification ntfy", al_ntfy_on: "Envoyer avec ntfy", al_url: "Serveur", al_topic: "Sujet (topic)",
+    al_topic_hint: "Sur un serveur public, qui connaît le sujet lit les messages : choisissez-le long et imprévisible.",
+    al_token: "Jeton d'accès", al_token_hint: "Seulement si le serveur en demande un.", al_token_drop: "Supprimer le jeton enregistré",
+    al_test: "Enregistrer et envoyer un test", al_test_sent: "Message de test envoyé", al_last_error: "Dernier envoi en échec",
+    al_secrets: "Le mot de passe et le jeton sont enregistrés sur le NAS et ne sont jamais réaffichés.",
+    fail_failed: "en échec", fail_stopped: "arrêté avant la fin", fail_not_started: "Un passage n'a pas pu démarrer", fail_inventory: "La lecture de l'inventaire a échoué",
+    fail_last: "Dernier échec", fail_resolved: "un passage a réussi depuis.", fail_see: "Voir les passages",
+    cert_expired: "Le certificat d'accès à Microsoft 365 a expiré", cert_expired_help: "Plus rien n'est archivé ni restauré tant qu'il n'est pas renouvelé.",
+    cert_expires: "Le certificat d'accès à Microsoft 365 expire", cert_help: "Sans renouvellement, l'archivage s'arrêtera à cette date (docs/entra-setup.md, « Renouveler le certificat »).",
+    cert_unreadable: "Certificat d'accès à Microsoft 365 illisible :",
     sources: "Sites SharePoint", files: "fichiers", last_sync: "Inventaire", never_synced: "pas encore synchronisé",
     recent_runs: "Derniers passages", jobs: "Actions demandées", status: "Statut", size: "Taille", modified: "Modifié",
     name: "Nom", actions: "Actions", search: "Rechercher", state: "État", all: "Tous", path: "Chemin", library: "Bibliothèque",
@@ -56,7 +75,7 @@ const I18N = {
     logs_where: "Dossier des logs sur le NAS", logs_help: "Des fichiers texte lisibles : journal.log (tout ce qui se passe, jour par jour), runs.log (une ligne par passage) et le détail de chaque passage dans le dossier runs.",
     view: "Afficher", download: "Télécharger", file: "Fichier", modified_on: "Modifié le",
     /* paramètres */
-    s_sources: "Sites SharePoint", s_general: "Général", s_security: "Mode et sécurité",
+    s_sources: "Sites SharePoint", s_general: "Général", s_security: "Mode et sécurité", s_alerts: "Alertes",
     add_site: "Ajouter un site SharePoint", edit: "Modifier", site_label: "Nom affiché", site_url: "Adresse du site SharePoint",
     site_url_hint: "Par exemple https://contoso.sharepoint.com/sites/Compta", find_site: "Rechercher le site", pick_libs: "Bibliothèques à archiver",
     lib_folder_hint: "Le sous-dossier range cette bibliothèque à part, dans le dossier du site sur le NAS. Il ne change rien à ce qui est archivé.", lib_folder_auto: "vide : aucun", lib_folder_auto_named: "vide :",
@@ -348,6 +367,9 @@ async function viewOverview() {
       h("button", { disabled: o.running, onclick: safe(async () => { await api("/sync", { method: "POST" }); busy(); }) }, ic("sync", "sm"), t("sync")),
       h("button", { class: o.kill_switch ? "" : "danger", onclick: safe(async () => { await api("/kill", { method: "POST", body: { on: !o.kill_switch } }); render(); }) }, ic(o.kill_switch ? "play_circle" : "stop_circle", "sm"), o.kill_switch ? t("kill_off") : t("kill_on"))),
     o.kill_switch ? callout("bad", "emergency_home", t("killed")) : null,
+    certCallout(o.certificate),
+    notifyCallout(o.notify_errors),
+    failureCallout(o.last_failure),
     callout(o.mode === "live" ? "bad" : o.mode === "copy" ? "warn" : "", o.mode === "live" ? "bolt" : o.mode === "copy" ? "content_copy" : "science",
       h("strong", {}, t("mode") + " " + MODE_LABEL[o.mode].toLowerCase()), " — ", modeText, " ",
       o.mode === "live" ? h("span", { class: "badge " + (o.deletions_confirmed ? "b-ok" : "b-archivable") }, o.deletions_confirmed ? t("confirmed") : t("not_confirmed")) : null,
@@ -379,6 +401,31 @@ async function viewOverview() {
     sectionTitle(t("recent_runs")), runsTable(o.runs),
     o.jobs.length ? [sectionTitle(t("jobs")), jobsTable(o.jobs)] : null,
   ]);
+}
+// Un certificat qui expire ou un passage de nuit en échec ne doivent pas passer inaperçus.
+function certCallout(c) {
+  if (!c || !c.warn) return null;
+  if (!c.readable) return callout("bad", "gpp_bad", h("strong", {}, t("cert_unreadable")), " " + c.path);
+  if (c.expired) return callout("bad", "gpp_bad", h("strong", {}, t("cert_expired") + " le " + fmtDate(c.expires) + "."), " " + t("cert_expired_help"));
+  const days = c.days_left < 1 ? "aujourd'hui" : "dans " + c.days_left + (c.days_left > 1 ? " jours" : " jour");
+  return callout("warn", "schedule", h("strong", {}, t("cert_expires") + " " + days + " (le " + fmtDate(c.expires) + ")."), " " + t("cert_help"));
+}
+function failureCallout(f) {
+  if (!f) return null;
+  const when = fmtDateTime(f.at);
+  const title = (f.run_id ? "Passage " + f.run_id + " " + t("fail_" + f.kind) : t("fail_" + f.kind)) + " (" + when + ")";
+  const see = f.run_id ? h("a", { href: "#/journal", onclick: () => sessionStorage.setItem("sc_journal_tab", "runs") }, t("fail_see")) : null;
+  if (f.resolved) return h("p", { class: "muted small" }, t("fail_last") + " : " + title + " ; " + t("fail_resolved") + " ", see);
+  return callout(f.kind === "stopped" ? "warn" : "bad", f.kind === "stopped" ? "pause_circle" : "error",
+    h("strong", {}, title), " ", see, f.message ? h("div", { class: "small" }, f.message) : null);
+}
+// Une alerte qui ne part pas serait un silence de plus.
+function notifyCallout(errors) {
+  const failed = Object.entries(errors || {});
+  if (!failed.length) return null;
+  return callout("bad", "notifications_off", h("strong", {}, t("al_send_failed")), " ",
+    h("a", { href: "#/settings", onclick: () => sessionStorage.setItem("sc_settings_tab", "alerts") }, t("al_settings")),
+    failed.map(([c, e]) => h("div", { class: "small" }, (c === "email" ? "E-mail" : "ntfy") + " : " + e.message)));
 }
 // Ce qui a été choisi pour une bibliothèque, en une ligne.
 const names = (list) => list.slice(0, 3).map((f) => "/" + f).join(", ") + (list.length > 3 ? " …" : "");
@@ -751,8 +798,8 @@ async function viewSettings() {
   const tabsHost = h("div", {});
   const draw = () => {
     sessionStorage.setItem("sc_settings_tab", tab);
-    tabsHost.replaceChildren(tabBar([["sources", t("s_sources"), String(S.sites.length)], ["general", t("s_general")], ["security", t("s_security")]], tab, (id) => { tab = id; draw(); }));
-    ({ sources: () => settingsSources(S, body), general: () => settingsGeneral(S, body), security: () => settingsSecurity(S, body) })[tab]();
+    tabsHost.replaceChildren(tabBar([["sources", t("s_sources"), String(S.sites.length)], ["general", t("s_general")], ["security", t("s_security")], ["alerts", t("s_alerts")]], tab, (id) => { tab = id; draw(); }));
+    ({ sources: () => settingsSources(S, body), general: () => settingsGeneral(S, body), security: () => settingsSecurity(S, body), alerts: safe(() => settingsAlerts(body)) })[tab]();
   };
   shell("settings", [pageHead(t("settings"), S.source === "web" ? t("settings_file") : t("settings_cfg"),
     tab === "sources" && S.editable ? h("button", { class: "primary", id: "add-site", onclick: safe(() => siteDialog(S, null)) }, ic("add", "sm"), t("add_site")) : null),
@@ -946,6 +993,64 @@ function settingsSecurity(S, host) {
       h("dt", {}, t("cfg_root")), h("dd", {}, h("code", {}, S.archive_root)),
       h("dt", {}, t("cfg_sidecars")), h("dd", {}, S.sidecars === "hidden" ? t("sidecar_hidden") : t("sidecar_beside")),
       h("dt", {}, t("cfg_logs")), h("dd", {}, h("code", {}, S.logs_dir))))));
+}
+
+async function settingsAlerts(host) {
+  host.replaceChildren();
+  const N = await api("/notifications");
+  if (sessionStorage.getItem("sc_settings_tab") !== "alerts") return; // onglet changé entre-temps
+  const field = (id, label, input, hint) => h("div", { class: "field" }, h("label", { for: id }, label), input, hint ? h("div", { class: "hint" }, hint) : null);
+  const input = (id, value, attrs) => h("input", { id, value, autocomplete: "off", ...attrs });
+  const toggle = (id, checked, label, hint) => {
+    const box = h("input", { type: "checkbox", id, checked, "aria-label": label });
+    return { box, node: h("div", { class: "field" }, h("div", { class: "switch-line" }, h("label", { class: "switch" }, box, h("span", {})), h("b", {}, label)), hint ? h("div", { class: "hint" }, hint) : null) };
+  };
+  const daily = toggle("al-daily", N.daily_report, t("al_daily"), t("al_daily_hint"));
+  const name = input("al-name", N.name, { maxlength: "60" });
+  const time = input("al-time", N.report_time, { type: "time" });
+  const E = N.email, F = N.ntfy;
+  const mailOn = toggle("al-mail", E.enabled, t("al_email_on"));
+  const host_ = input("al-host", E.host, { class: "mono", placeholder: "smtp.example.com" });
+  const port = input("al-port", E.port, { type: "number", min: "1", max: "65535" });
+  const sec = h("select", { id: "al-sec" }, [["starttls", "STARTTLS"], ["ssl", "SSL/TLS"], ["none", t("al_none")]].map(([v, l]) => h("option", { value: v }, l)));
+  sec.value = E.security;
+  sec.addEventListener("change", () => { if (["25", "465", "587"].includes(port.value)) port.value = { starttls: "587", ssl: "465", none: "25" }[sec.value]; });
+  const user = input("al-user", E.username);
+  const pw = input("al-pw", "", { type: "password", autocomplete: "new-password", placeholder: E.password_set ? t("al_kept") : "" });
+  const from = input("al-from", E.sender, { type: "email" });
+  const to = h("textarea", { id: "al-to", rows: "2" }, E.recipients.join("\n"));
+  const ntfyOn = toggle("al-ntfy", F.enabled, t("al_ntfy_on"));
+  const url = input("al-url", F.url, { class: "mono" });
+  const topic = input("al-topic", F.topic, { class: "mono", maxlength: "64" });
+  const token = input("al-token", "", { type: "password", autocomplete: "new-password", placeholder: F.token_set ? t("al_kept") : "" });
+  const drop = h("input", { type: "checkbox", id: "al-drop" });
+  const store = () => api("/notifications", { method: "PUT", body: {
+    name: name.value.trim(), daily_report: daily.box.checked, report_time: time.value || "07:00",
+    email: { enabled: mailOn.box.checked, host: host_.value.trim(), port: Number(port.value), security: sec.value, username: user.value.trim(),
+      password: pw.value || null, sender: from.value.trim(), recipients: to.value.split(/[\s,;]+/).filter(Boolean) },
+    ntfy: { enabled: ntfyOn.box.checked, url: url.value.trim(), topic: topic.value.trim(), token: drop.checked ? "" : (token.value || null) },
+  } });
+  const save = safe(async () => { await store(); toast(t("saved")); render(); });
+  // Le test porte sur ce qui est à l'écran : on enregistre d'abord.
+  const test = (channel) => safe(async () => {
+    await store();
+    try { await api("/notifications/test", { method: "POST", body: { channel } }); toast(t("al_test_sent")); }
+    finally { await settingsAlerts(host); }
+  });
+  const failed = (c) => (N.errors[c] ? callout("bad", "error", h("strong", {}, t("al_last_error") + " (" + fmtDateTime(N.errors[c].at) + ")"), h("div", { class: "small" }, N.errors[c].message)) : null);
+  const testButton = (c) => h("p", { class: "after-grid" }, h("button", { id: "test-" + c, onclick: test(c) }, ic("send", "sm"), t("al_test")));
+  host.replaceChildren(h("div", { class: "grid wide" },
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("notifications", "sm"), t("al_what")), h("p", { class: "muted small" }, t("al_what_help")),
+      daily.node, field("al-time", t("al_time"), time), field("al-name", t("al_name"), name, t("al_name_hint"))),
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("mail", "sm"), t("al_email")), failed("email"), mailOn.node,
+      h("div", { class: "field-row" }, field("al-host", t("al_host"), host_), field("al-port", t("al_port"), port)),
+      field("al-sec", t("al_security"), sec), field("al-user", t("al_user"), user, t("al_user_hint")), field("al-pw", t("al_password"), pw),
+      field("al-from", t("al_sender"), from), field("al-to", t("al_to"), to, t("al_to_hint")), testButton("email")),
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("phone_iphone", "sm"), t("al_ntfy")), failed("ntfy"), ntfyOn.node,
+      field("al-url", t("al_url"), url), field("al-topic", t("al_topic"), topic, t("al_topic_hint")), field("al-token", t("al_token"), token, t("al_token_hint")),
+      F.token_set ? h("label", { class: "check" }, drop, h("span", {}, t("al_token_drop"))) : null, testButton("ntfy"))),
+    h("p", { class: "muted small" }, t("al_secrets")),
+    h("p", { class: "after-grid" }, h("button", { class: "primary", id: "save-alerts", onclick: save }, ic("check", "sm"), t("save"))));
 }
 
 // ------------------------------------------------------------------ boot
