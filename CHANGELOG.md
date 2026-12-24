@@ -2,6 +2,11 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [Non publié]
+
+### Modifié
+- Paramètres → Mode et sécurité : « Suppressions maximum par passage » reste visible quel que soit le mode (grisé hors mode Réel), avec une explication plus claire.
+
 ## [0.9.0] - 2026-12-24
 
 ### Ajouté

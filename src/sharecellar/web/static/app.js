@@ -86,7 +86,7 @@ const I18N = {
     mode_forced: "La simulation est imposée par le conteneur : retirez SHARECELLAR_FORCE_DRY_RUN du fichier compose pour pouvoir changer de mode.",
     method: "Suppression dans SharePoint", method_bin: "Vers la corbeille (récupérable environ 93 jours)", method_perm: "Définitive (libère la place tout de suite)",
     method_hint: "En définitive, la copie du NAS devient la seule : vérifiez qu'elle est sauvegardée.",
-    cap: "Suppressions maximum par passage", cap_hint: "Le passage s'arrête quand ce nombre est atteint. Commencez petit.",
+    cap: "Suppressions maximum par passage", cap_hint: "Nombre de fichiers que ShareCellar peut supprimer de SharePoint en un passage (en général, la nuit). Une fois atteint, le passage s'arrête et la suite attend le suivant. Commencez à 20, puis augmentez. Réglable en mode Réel : la simulation et la copie ne suppriment rien.",
     live_title: "Passer en mode Réel", live_help: "Des fichiers pourront être supprimés de SharePoint, une fois le plan relu et autorisé. Saisissez votre mot de passe.",
     live_help_perm: "Suppression DÉFINITIVE : rien ne passera par la corbeille SharePoint.",
     syncing_site: "Inventaire du site lancé : il apparaîtra dans l'Explorateur dans quelques instants.",
@@ -912,11 +912,19 @@ function settingsSecurity(S, host) {
   const choices = [choice("dry-run", MODE_LABEL["dry-run"], t("mode_dry_help")), choice("copy", MODE_LABEL.copy, t("mode_copy_help")), choice("live", MODE_LABEL.live, t("mode_live_help"))];
   const method = h("select", { id: "md", disabled: !S.editable }, [["recycle_bin", t("method_bin")], ["permanent", t("method_perm")]].map(([v, l]) => h("option", { value: v }, l)));
   method.value = S.safety.deletion_method;
-  const cap = h("input", { id: "mc", type: "number", min: "1", value: S.max_deletions_per_run || 20, disabled: !S.editable });
-  const live = h("div", { class: "live-opts" }, h("div", { class: "field" }, h("label", { for: "md" }, t("method")), method, h("div", { class: "hint" }, t("method_hint"))),
+  const cap = h("input", { id: "mc", type: "number", min: "1", value: S.max_deletions_per_run });
+  const methodField = h("div", { class: "field" }, h("label", { for: "md" }, t("method")), method, h("div", { class: "hint" }, t("method_hint")));
+  const live = h("div", { class: "live-opts" }, methodField,
     h("div", { class: "field" }, h("label", { for: "mc" }, t("cap")), cap, h("div", { class: "hint" }, t("cap_hint"))));
   const picked = () => choices.find((c) => c.input.checked).input.value;
-  const sync = () => { live.hidden = picked() !== "live"; };
+  // The cap stays visible whatever the mode, so it can be understood before going live.
+  const sync = () => {
+    const isLive = picked() === "live";
+    methodField.hidden = !isLive;
+    cap.disabled = !S.editable || !isLive;
+    if (!isLive) cap.value = S.max_deletions_per_run;
+    else if (!(Number(cap.value) > 0)) cap.value = 20;
+  };
   for (const c of choices) c.input.addEventListener("change", sync);
   sync();
   const apply = safe(async () => {
