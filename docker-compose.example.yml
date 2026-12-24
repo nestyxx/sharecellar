@@ -16,7 +16,7 @@ services:
       # SHARECELLAR_FORCE_DRY_RUN: "1"
       # Si auth.type vaut « secret » : SHARECELLAR_CLIENT_SECRET: "..." (préférez un *fichier* secret).
     volumes:
-      - /volume1/docker/sharecellar/config:/config:ro   # config.yaml, cert.pem, key.pem
+      - /volume1/docker/sharecellar/config:/config:ro   # config.yaml (et cert.pem, key.pem si la connexion y est déclarée)
       - /volume1/docker/sharecellar/data:/data          # état SQLite, clé de session, rapports, settings.yaml (réglages de l'interface)
       - /volume1/archives:/archive                      # la « cave » : vos fichiers archivés à sa racine + logs/ (journaux lisibles)
     labels:

@@ -24,6 +24,11 @@ class TokenProvider:
     """Thread-safe access-token provider. Never logs or exposes secrets."""
 
     def __init__(self, cfg: AppConfig):
+        if not cfg.configured:
+            raise ConfigError(
+                "ShareCellar n'est pas encore connecté à Microsoft 365 : ouvrez « Paramètres → "
+                "Connexion » dans l'interface web, ou renseignez config.yaml"
+            )
         self._cfg = cfg
         self._lock = threading.Lock()
         self._app: msal.ConfidentialClientApplication | None = None
@@ -31,6 +36,7 @@ class TokenProvider:
 
     def _build_credential(self) -> str | dict:
         cfg = self._cfg
+        assert cfg.auth is not None  # checked by __init__
         if cfg.auth.type == "certificate":
             cert_path, key_path = Path(cfg.auth.cert_path or ""), Path(cfg.auth.key_path or "")
             for p in (cert_path, key_path):

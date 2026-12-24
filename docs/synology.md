@@ -7,8 +7,8 @@ Plateforme visée : DSM 7.2, Container Manager, x86_64 (ex. DS925+) ; les modèl
 À créer (File Station) :
 
 ```
-/volume1/docker/sharecellar/config     config.yaml, cert.pem, key.pem   (lecture seule pour le conteneur)
-/volume1/docker/sharecellar/data       state.db, clé de session, reports/, settings.yaml (écrit par l'interface web)
+/volume1/docker/sharecellar/config     config.yaml, et cert.pem, key.pem si la connexion y est déclarée   (lecture seule pour le conteneur)
+/volume1/docker/sharecellar/data       state.db, clé de session, reports/, settings.yaml, identity/ (écrit par l'interface web)
 /volume1/archives                      la cave — dossier partagé exposé en SMB sous \\NAS\archives ;
                                        un dossier par site, plus logs/ (journaux lisibles) et .sharecellar/ (caché)
 ```
@@ -19,9 +19,11 @@ Donnez à l'**utilisateur de service** qui fera tourner le conteneur les droits 
 
 ## 2. Configuration
 
-Copiez `config.example.yaml` vers `config/config.yaml` ; renseignez les identifiants tenant/client, les chemins du certificat, `destination.unc_prefix` (le chemin SMB que voient les utilisateurs, ex. `\\NAS\Archives`). Laissez `sites: []` et `mode: dry-run` : les sites et le mode se règlent ensuite dans l'interface. `chmod 600 config/key.pem`.
+Copiez `config.example.yaml` vers `config/config.yaml` ; renseignez `destination.unc_prefix` (le chemin SMB que voient les utilisateurs, ex. `\\NAS\Archives`). Laissez `sites: []` et `mode: dry-run` : les sites et le mode se règlent ensuite dans l'interface.
 
-Une fois le conteneur lancé, **les sites, la rétention, la planification, le mode et le chemin des raccourcis se gèrent depuis l'interface web** (*Paramètres*) ; voir [layout-and-logs.md](layout-and-logs.md). L'application Entra, le certificat et les chemins restent dans `config.yaml`.
+La **connexion à Microsoft 365** se fait au choix dans l'interface (laissez `tenant_id`, `client_id` et `auth` en commentaire : un assistant s'ouvre après la création du compte) ou dans `config.yaml` avec `cert.pem` et `key.pem` (`chmod 600 config/key.pem`). Voir [entra-setup.md](entra-setup.md).
+
+Une fois le conteneur lancé, **les sites, la rétention, la planification, le mode et le chemin des raccourcis se gèrent depuis l'interface web** (*Paramètres*) ; voir [layout-and-logs.md](layout-and-logs.md). Les chemins restent dans `config.yaml`.
 
 ## 3. Projet compose
 

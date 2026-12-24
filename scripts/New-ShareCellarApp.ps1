@@ -10,6 +10,8 @@
                  permission d'application Sites.Selected (consentement administrateur) et écrit un extrait de config.
                  Nécessite : Administrateur d'application / Administrateur d'application cloud pour l'application,
                  Administrateur de rôle privilégié ou Administrateur général pour le consentement.
+                 Avec -CertPath, rien n'est généré : le certificat public téléchargé depuis l'assistant web
+                 de ShareCellar est déposé dans l'application, et la clé privée ne quitte pas le NAS.
 
     -GrantSite   Donne à l'application un rôle sur un ou plusieurs sites. Rôle par défaut : read.
                  Nécessite une identité autorisée à gérer les permissions de site (administrateur général ou
@@ -25,6 +27,7 @@
 
 .EXAMPLE
   ./New-ShareCellarApp.ps1 -Create -AppName "ShareCellar (test)"
+  ./New-ShareCellarApp.ps1 -Create -CertPath ./sharecellar.cer   # certificat fabriqué par l'assistant web
   ./New-ShareCellarApp.ps1 -GrantSite -ClientId <id-application> -SiteUrl https://CONTOSO.sharepoint.com/sites/Test
   ./New-ShareCellarApp.ps1 -GrantSite -ClientId <id-application> -SiteUrl ... -Role write   # plus tard, pour le mode live
 
@@ -40,6 +43,7 @@ param(
   [Parameter(ParameterSetName = 'Create')] [string] $AppName = 'ShareCellar',
   [Parameter(ParameterSetName = 'Create')] [ValidateRange(1, 5)] [int] $CertYears = 2,
   [Parameter(ParameterSetName = 'Create')] [string] $OutDir = './sharecellar-entra-out',
+  [Parameter(ParameterSetName = 'Create')] [string] $CertPath,   # certificat PUBLIC (PEM) de l'assistant web
   [Parameter(ParameterSetName = 'Create')] [switch] $SkipConsent,
 
   [Parameter(ParameterSetName = 'Grant', Mandatory)] [switch] $GrantSite,
@@ -99,12 +103,17 @@ if ($Create) {
   $sitesRole = $graphSp.AppRoles | Where-Object { $_.Value -eq 'Sites.Selected' -and $_.AllowedMemberTypes -contains 'Application' }
   if (-not $sitesRole) { throw "Rôle d'application Sites.Selected introuvable sur Microsoft Graph." }
 
-  # Self-signed certificate, 3072-bit RSA, exported as PEM for the container.
-  $rsa = [System.Security.Cryptography.RSA]::Create(3072)
-  $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
-    "CN=$AppName", $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
-    [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-  $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddYears($CertYears))
+  if ($CertPath) {
+    # Public certificate made by the web assistant: the private key stays on the NAS.
+    $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem((Get-Content -Raw -LiteralPath $CertPath))
+  } else {
+    # Self-signed certificate, 3072-bit RSA, exported as PEM for the container.
+    $rsa = [System.Security.Cryptography.RSA]::Create(3072)
+    $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+      "CN=$AppName", $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+      [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddYears($CertYears))
+  }
 
   if ($PSCmdlet.ShouldProcess("tenant $($ctx.TenantId)", "Create app registration '$AppName' with Sites.Selected")) {
     $app = New-MgApplication -DisplayName $AppName -SignInAudience 'AzureADMyOrg' `
@@ -117,6 +126,16 @@ if ($Create) {
       Write-Host "Consentement administrateur accordé pour Sites.Selected (aucun site n'est encore accessible)." -ForegroundColor Green
     } else {
       Write-Host "Consentement ignoré : accordez-le dans Entra > Inscriptions d'applications > Autorisations de l'API." -ForegroundColor Yellow
+    }
+
+    if ($CertPath) {
+      Write-Host "`nApplication créée : $AppName" -ForegroundColor Green
+      Write-Host "À saisir dans l'assistant web (Paramètres > Connexion) :"
+      Write-Host "  ID de l'annuaire (locataire) : $($ctx.TenantId)"
+      Write-Host "  ID d'application (client)    : $($app.AppId)"
+      Write-Host "Le certificat expire le $($cert.NotAfter.ToString('yyyy-MM-dd')) (empreinte $($cert.Thumbprint))."
+      Write-Host "`nEnsuite : ./New-ShareCellarApp.ps1 -GrantSite -ClientId $($app.AppId) -SiteUrl <adresse du site>   (lecture seule par défaut)"
+      return
     }
 
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

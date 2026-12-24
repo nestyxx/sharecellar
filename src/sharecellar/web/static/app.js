@@ -115,13 +115,35 @@ const I18N = {
     settings_file: "Réglages enregistrés dans /data/settings.yaml (interface web)", settings_cfg: "Réglages lus dans config.yaml",
     not_editable: "Cette instance n'a pas de fichier de configuration modifiable.",
     step_find: "Trouver le site", step_set: "Régler l'archivage", no_libs: "Aucune bibliothèque de documents trouvée sur ce site.",
+    /* connexion Microsoft 365 */
+    s_connection: "Connexion", id_missing: "ShareCellar n'est pas encore connecté à Microsoft 365 : rien ne sera archivé.", id_go: "Connecter",
+    id_title: "Connexion à Microsoft 365", id_step_cert: "1. Certificat", id_step_entra: "2. Dans Microsoft Entra", id_step_ids: "3. Identifiants",
+    id_cert_help: "ShareCellar fabrique sa clé sur le NAS et ne la donne à personne. Seule la partie publique se télécharge.",
+    id_generate: "Générer le certificat", id_regenerate: "En générer un autre", id_download: "Télécharger le certificat",
+    id_thumbprint: "Empreinte", id_expires: "Expire le", id_days: "jours restants", id_expired: "expiré",
+    id_entra_1: "Inscriptions d'applications → Nouvelle inscription (cet annuaire uniquement, sans URI de redirection).",
+    id_entra_2: "Certificats et secrets → Certificats → Charger le certificat téléchargé ici.",
+    id_entra_3: "Autorisations de l'API → Microsoft Graph → Application → Sites.Selected, puis accorder le consentement administrateur.",
+    id_entra_4: "Donner à l'application un accès à chaque site à archiver (voir le guide « Application Entra »). Sans lui, le site reste invisible.",
+    id_entra_check: "Entra affiche une empreinte à côté du certificat chargé : elle doit être identique à celle écrite dans le journal du conteneur (docker logs sharecellar).",
+    id_script: "Le script New-ShareCellarApp.ps1 sait faire les étapes Entra avec ce certificat : option -CertPath.",
+    id_tenant: "ID de l'annuaire (locataire)", id_client: "ID d'application (client)", id_connect: "Tester et activer",
+    id_connect_help: "Rien n'est enregistré tant que Microsoft n'a pas accepté. Ensuite, le tenant et l'application ne se changent plus depuis cette page.",
+    id_need_cert: "Générez d'abord le certificat (étape 1) et chargez-le dans Entra.",
+    id_password_title: "Confirmer avec votre mot de passe", id_password_help: "Ce réglage décide à quel Microsoft 365 ShareCellar se connecte. Votre mot de passe :",
+    id_connected: "Connecté", id_from_file: "Réglée dans config.yaml sur le NAS : cette page permet seulement de la tester.",
+    id_locked: "Verrouillés. Pour changer d'application ou de tenant : « sharecellar identity reset » sur le NAS, puis redémarrer le conteneur.",
+    id_auth: "Authentification", id_auth_certificate: "certificat", id_auth_secret: "secret client",
+    id_test: "Tester la connexion", id_done: "ShareCellar est connecté.", id_next_site: "Ajoutez maintenant un premier site dans l'onglet « Sites SharePoint ».",
+    id_renew: "Renouveler le certificat", id_renew_help: "Le certificat en place reste utilisé tant que Microsoft n'a pas accepté le nouveau. Ajoutez le nouveau dans Entra à côté de l'ancien.",
+    id_renew_start: "Préparer un nouveau certificat", id_renew_apply: "Tester et remplacer", id_renew_drop: "Abandonner", id_renewed: "Certificat remplacé. Vous pouvez retirer l'ancien dans Entra.",
   },
 };
 const ACTION_LABEL = {
   fr: { detected: "détecté", copied: "copié", verified: "vérifié", deleted: "supprimé", stub_created: "raccourci créé", restored: "restauré", no_stub: "archivé sans raccourci", error: "erreur", nas_modified: "modifié sur le NAS", nas_missing: "absent du NAS" },
 };
 const EVENT_LABEL = {
-  fr: { run_started: "passage démarré", run_finished: "passage terminé", service_started: "service démarré", login: "connexion", login_failed: "connexion refusée", user_created: "compte créé", password_changed: "mot de passe changé", deletions_confirmed: "suppressions autorisées", deletions_revoked: "autorisation retirée", emergency_stop: "arrêt d'urgence", emergency_stop_lifted: "arrêt d'urgence levé", restore_requested: "restauration demandée", rule_set: "règle enregistrée", rule_removed: "règle supprimée", config_changed: "configuration modifiée", mode_changed: "mode changé" },
+  fr: { run_started: "passage démarré", run_finished: "passage terminé", service_started: "service démarré", login: "connexion", login_failed: "connexion refusée", user_created: "compte créé", password_changed: "mot de passe changé", deletions_confirmed: "suppressions autorisées", deletions_revoked: "autorisation retirée", emergency_stop: "arrêt d'urgence", emergency_stop_lifted: "arrêt d'urgence levé", restore_requested: "restauration demandée", rule_set: "règle enregistrée", rule_removed: "règle supprimée", config_changed: "configuration modifiée", mode_changed: "mode changé", identity_certificate: "certificat généré", identity_connected: "connexion Microsoft 365 activée", certificate_renewed: "certificat remplacé" },
 };
 
 let SESSION = null;
@@ -281,6 +303,8 @@ function shell(module, content) {
   const cur = route();
   if (module !== (ROUTES.includes(cur) ? cur : "overview")) return; // réponse arrivée après un changement de page
   const root = document.getElementById("app");
+  const missing = SESSION.configured === false && module !== "settings"
+    ? callout("warn", "link_off", t("id_missing"), " ", h("button", { onclick: goConnect }, t("id_go"))) : null;
   const small = localStorage.getItem("sc_menu") === "reduit";
   const link = ([id, icon]) => h("a", { class: "sidebar-link m-" + id, href: "#/" + id, "aria-current": id === cur ? "page" : null, title: small ? t(id) : null },
     ic(icon), h("span", { class: "lbl" }, t(id)), BADGES[id] ? h("span", { class: "pastille" }, BADGES[id]) : null);
@@ -300,7 +324,7 @@ function shell(module, content) {
   const topbar = h("div", { class: "topbar" }, h("button", { class: "icon", "aria-label": t("open_menu"), onclick: () => aside.classList.add("ouvert") }, ic("menu", "lg")), "ShareCellar");
   root.replaceChildren(h("div", { class: "layout" }, aside,
     h("div", { class: "backdrop", onclick: () => aside.classList.remove("ouvert") }),
-    h("main", { id: "main", tabindex: "-1", class: "m-" + module }, h("div", { class: "content" }, topbar, content, pageFoot()))));
+    h("main", { id: "main", tabindex: "-1", class: "m-" + module }, h("div", { class: "content" }, topbar, missing, content, pageFoot()))));
 }
 // Pied de page commun aux applications Arobase : mentions, version, outils.
 const pageFoot = () => h("footer", { class: "page-foot" },
@@ -336,7 +360,8 @@ function loginView(setupRequired) {
       const body = { username: u.value, password: p.value };
       if (setupRequired) body.token = tok.value;
       await api(setupRequired ? "/setup" : "/login", { method: "POST", body, quiet: true });
-      SESSION = await api("/session", { quiet: true }); render();
+      SESSION = await api("/session", { quiet: true });
+      if (SESSION.configured === false) goConnect(); else render();
     } catch (ex) { err.textContent = ex.message; }
   } },
     h("div", { class: "brand" }, LOGO(), h("div", {}, h("b", {}, "ShareCellar"), h("small", {}, t("tagline")))),
@@ -798,8 +823,9 @@ async function viewSettings() {
   const tabsHost = h("div", {});
   const draw = () => {
     sessionStorage.setItem("sc_settings_tab", tab);
-    tabsHost.replaceChildren(tabBar([["sources", t("s_sources"), String(S.sites.length)], ["general", t("s_general")], ["security", t("s_security")], ["alerts", t("s_alerts")]], tab, (id) => { tab = id; draw(); }));
-    ({ sources: () => settingsSources(S, body), general: () => settingsGeneral(S, body), security: () => settingsSecurity(S, body), alerts: safe(() => settingsAlerts(body)) })[tab]();
+    tabsHost.replaceChildren(tabBar([["sources", t("s_sources"), String(S.sites.length)], ["general", t("s_general")], ["security", t("s_security")], ["connection", t("s_connection")], ["alerts", t("s_alerts")]], tab, (id) => { tab = id; draw(); }));
+    ({ sources: () => settingsSources(S, body), general: () => settingsGeneral(S, body), security: () => settingsSecurity(S, body),
+       connection: () => { body.replaceChildren(); safe(settingsConnection)(S, body); }, alerts: safe(() => settingsAlerts(body)) })[tab]();
   };
   shell("settings", [pageHead(t("settings"), S.source === "web" ? t("settings_file") : t("settings_cfg"),
     tab === "sources" && S.editable ? h("button", { class: "primary", id: "add-site", onclick: safe(() => siteDialog(S, null)) }, ic("add", "sm"), t("add_site")) : null),
@@ -1051,6 +1077,85 @@ async function settingsAlerts(host) {
       F.token_set ? h("label", { class: "check" }, drop, h("span", {}, t("al_token_drop"))) : null, testButton("ntfy"))),
     h("p", { class: "muted small" }, t("al_secrets")),
     h("p", { class: "after-grid" }, h("button", { class: "primary", id: "save-alerts", onclick: save }, ic("check", "sm"), t("save"))));
+}
+
+// ------------------------------------------------------------ connexion Microsoft 365
+function goConnect() {
+  sessionStorage.setItem("sc_settings_tab", "connection");
+  if (route() === "settings") render(); else location.hash = "#/settings";
+}
+let ID_CHECKS = null; // résultat du dernier test, affiché jusqu'au suivant
+const ID_DRAFT = { tenant: "", client: "" };
+const CHECK_ICON = { ok: "check_circle", warn: "warning", fail: "error", info: "info" };
+const checkList = (checks) => h("ul", { class: "checks", role: "status" }, checks.map((c) => h("li", { class: c.level }, ic(CHECK_ICON[c.level], "sm"), h("span", {}, c.text))));
+const certFacts = (c) => [h("dt", {}, t("id_thumbprint")), h("dd", {}, h("code", {}, c.thumbprint)),
+  h("dt", {}, t("id_expires")), h("dd", {}, fmtDate(c.expires) + " (" + (c.days_left < 0 ? t("id_expired") : c.days_left + " " + t("id_days")) + ")")];
+const downloadCert = () => h("a", { class: "btn", href: "/api/identity/certificate.cer", download: "sharecellar.cer" }, ic("download", "sm"), t("id_download"));
+const idCard = (title, ...kids) => h("div", { class: "card card-accent" }, h("h3", {}, title), ...kids);
+const entraCheck = () => callout("", "verified_user", t("id_entra_check"));
+
+async function settingsConnection(S, host) {
+  const I = await api("/identity");
+  if (sessionStorage.getItem("sc_settings_tab") !== "connection") return; // onglet changé entre-temps
+  const redraw = () => safe(settingsConnection)(S, host);
+  // Toute écriture redemande le mot de passe ; false si la personne renonce.
+  const confirmed = async (path, extra = {}) => {
+    const password = await promptDialog(t("id_password_title"), t("id_password_help"), "", "password");
+    if (!password) return false;
+    return api("/identity/" + path, { method: "POST", body: { password, ...extra } });
+  };
+  const generate = safe(async () => { if (await confirmed("certificate")) redraw(); });
+  const activated = async (r, message) => {
+    ID_CHECKS = r.checks; SESSION = await api("/session"); toast(t(message)); render();
+  };
+  const test = safe(async () => { ID_CHECKS = (await api("/identity/test", { method: "POST" })).checks; redraw(); });
+  const facts = (...extra) => h("dl", { class: "facts" },
+    h("dt", {}, t("id_tenant")), h("dd", {}, h("code", {}, I.tenant_id)),
+    h("dt", {}, t("id_client")), h("dd", {}, h("code", {}, I.client_id)),
+    I.certificate ? certFacts(I.certificate) : [h("dt", {}, t("id_auth")), h("dd", {}, t("id_auth_" + I.auth_type))], ...extra);
+  const connectedCard = (note) => idCard(t("id_title"),
+    callout("ok", "check_circle", h("strong", {}, t("id_connected")), S.sites.length ? null : " " + t("id_next_site")),
+    facts(), h("p", { class: "muted small" }, note),
+    h("p", { class: "after-grid" }, h("button", { id: "id-test", onclick: test }, ic("network_check", "sm"), t("id_test"))),
+    ID_CHECKS ? checkList(ID_CHECKS) : null);
+
+  if (I.source === "config") return host.replaceChildren(h("div", { class: "stack" }, connectedCard(t("id_from_file"))));
+
+  if (I.configured) {
+    const apply = safe(async () => { const r = await confirmed("renew"); if (r) await activated(r, "id_renewed"); });
+    const drop = safe(async () => { await api("/identity/certificate", { method: "DELETE" }); redraw(); });
+    const renewal = I.pending
+      ? [h("dl", { class: "facts" }, certFacts(I.pending)), entraCheck(),
+         h("div", { class: "row" }, downloadCert(), h("button", { class: "primary", id: "id-renew", onclick: apply }, ic("check", "sm"), t("id_renew_apply")),
+           h("button", { onclick: drop }, ic("close", "sm"), t("id_renew_drop")))]
+      : [h("button", { id: "id-renew-start", onclick: generate }, ic("autorenew", "sm"), t("id_renew_start"))];
+    return host.replaceChildren(h("div", { class: "stack" }, connectedCard(t("id_locked")),
+      idCard(t("id_renew"), h("p", { class: "muted small" }, t("id_renew_help")), ...renewal)));
+  }
+
+  const input = (id, key) => h("input", { id, class: "mono", autocomplete: "off", spellcheck: "false", value: ID_DRAFT[key], placeholder: "00000000-0000-0000-0000-000000000000",
+    oninput: (e) => { ID_DRAFT[key] = e.target.value; } });
+  const tenant = input("id-tenant", "tenant"), client = input("id-client", "client");
+  const error = h("div", { role: "alert" });
+  const connect = async () => {
+    error.replaceChildren();
+    try {
+      const r = await confirmed("connect", { tenant_id: tenant.value.trim(), client_id: client.value.trim() });
+      if (r) await activated(r, "id_done");
+    } catch (e) { if (e.message !== "auth") error.replaceChildren(callout("bad", "error", e.message)); }
+  };
+  host.replaceChildren(h("div", { class: "stack" },
+    idCard(t("id_step_cert"), h("p", { class: "muted small" }, t("id_cert_help")),
+      I.pending ? [h("dl", { class: "facts" }, certFacts(I.pending)),
+        h("div", { class: "row after-grid" }, downloadCert(), h("button", { onclick: generate }, ic("autorenew", "sm"), t("id_regenerate")))]
+        : h("button", { class: "primary", id: "id-generate", onclick: generate }, ic("key", "sm"), t("id_generate"))),
+    idCard(t("id_step_entra"), h("ol", { class: "howto" }, ["id_entra_1", "id_entra_2", "id_entra_3", "id_entra_4"].map((k) => h("li", {}, t(k)))),
+      entraCheck(), h("p", { class: "muted small" }, t("id_script"))),
+    idCard(t("id_step_ids"),
+      h("div", { class: "field" }, h("label", { for: "id-tenant" }, t("id_tenant")), tenant),
+      h("div", { class: "field" }, h("label", { for: "id-client" }, t("id_client")), client),
+      h("p", { class: "muted small" }, I.pending ? t("id_connect_help") : t("id_need_cert")), error,
+      h("button", { class: "primary", id: "id-connect", disabled: !I.pending, onclick: connect }, ic("link", "sm"), t("id_connect")))));
 }
 
 // ------------------------------------------------------------------ boot

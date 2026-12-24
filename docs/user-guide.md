@@ -49,6 +49,9 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
   par passage ; le mot de passe est demandé et le plan doit être relu avant la première suppression. Si le conteneur impose la simulation
   (`SHARECELLAR_FORCE_DRY_RUN`), seul ce mode est proposé. La **restauration** écrit dans SharePoint : elle n'est possible qu'en Réel.
   La carte *Stockage* rappelle les dossiers fixés à l'installation.
+- **Connexion** : la liaison avec Microsoft 365. À la première installation, un assistant génère le certificat, indique quoi faire dans Entra
+  et n'active la connexion qu'après un test réussi ; le tenant et l'application sont ensuite verrouillés. On y teste la connexion
+  (sites, bibliothèques, droits) et on renouvelle le certificat. Voir [entra-setup.md](entra-setup.md).
 
 Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Voir [layout-and-logs.md](layout-and-logs.md).
 

@@ -4,7 +4,23 @@ ShareCellar s'authentifie comme une **application** (sans utilisateur), avec la 
 
 > Pendant les tests, accordez le rôle **`read`**. Un droit en lecture seule rend techniquement impossible à ShareCellar de modifier SharePoint, quelle que soit sa configuration.
 
-## Option A — script (recommandée)
+## Avec l'assistant web (le plus simple)
+
+Laissez `tenant_id`, `client_id` et `auth` en commentaire dans `config.yaml`, démarrez le conteneur, créez le compte avec le jeton du journal : l'interface ouvre *Paramètres → Connexion*.
+
+1. **Générer le certificat.** La clé privée est fabriquée sur le NAS (`/data/identity/`) et n'en sort pas ; seule la partie publique se télécharge (`sharecellar.cer`).
+2. **Dans Entra**, créez l'application, chargez ce certificat, accordez `Sites.Selected` et l'accès aux sites : à la main (option B ci-dessous, étapes 1 à 4, sans créer de clé avec `openssl`) ou avec le script, qui utilise alors votre certificat :
+   ```powershell
+   ./scripts/New-ShareCellarApp.ps1 -Create -CertPath ./sharecellar.cer
+   ```
+   Vérifiez que l'empreinte affichée par Entra est celle écrite dans le journal du conteneur (`docker logs sharecellar`).
+3. **Saisissez l'ID de l'annuaire et l'ID d'application**, puis *Tester et activer*. Rien n'est enregistré tant que Microsoft n'a pas délivré de jeton. Le chargement d'un certificat met parfois quelques minutes à être pris en compte.
+
+Ensuite le tenant et l'application sont **verrouillés**. Pour en changer : `docker exec -it sharecellar sharecellar identity reset --yes`, redémarrez le conteneur et recommencez (`identity show` affiche la connexion en place).
+
+**Renouveler le certificat** : *Paramètres → Connexion → Préparer un nouveau certificat*, chargez-le dans Entra à côté de l'ancien, puis *Tester et remplacer*. L'archivage n'est pas interrompu et le mode ne change pas.
+
+## Option A — script (certificat fabriqué sur votre poste)
 
 Prérequis : PowerShell 7.4+, `Install-Module Microsoft.Graph -Scope CurrentUser`.
 
@@ -43,7 +59,7 @@ Ajoutez `-WhatIf` à n'importe quelle commande pour la simuler. Plus tard, pour 
 
 ## Ensuite
 
-Renseignez `tenant_id`, `client_id` et les chemins du certificat dans `config.yaml`, puis lancez `sharecellar auth-check`. Il affiche le tenant, l'application, les rôles applicatifs du jeton et, pour chaque site configuré, s'il est joignable et quelles bibliothèques existent.
+Avec l'option A ou B, renseignez `tenant_id`, `client_id` et les chemins du certificat dans `config.yaml`, puis lancez `sharecellar auth-check`. Il affiche le tenant, l'application, les rôles applicatifs du jeton et, pour chaque site configuré, s'il est joignable et quelles bibliothèques existent.
 
 Pour **ajouter un autre site plus tard** depuis l'interface (*Paramètres → Ajouter un site SharePoint*), accordez d'abord le rôle à l'application sur ce site (étape 4) : sans cela, la recherche du site renvoie « ShareCellar ne peut pas lire ce site ».
 

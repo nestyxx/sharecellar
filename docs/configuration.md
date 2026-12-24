@@ -5,7 +5,7 @@ Fichier : `/config/config.yaml` (modifiable avec `-c` ou `SHARECELLAR_CONFIG`). 
 
 | Clé | Défaut | Rôle |
 |---|---|---|
-| `tenant_id`, `client_id` | — | Identifiants du tenant et de l'application Entra |
+| `tenant_id`, `client_id` | — | Identifiants du tenant et de l'application Entra. Avec `auth` : les trois, ou aucun (la connexion se règle alors dans l'interface web, voir [entra-setup.md](entra-setup.md)) |
 | `auth.type` | `certificate` | `certificate` (`cert_path` + `key_path`, PEM) ou `secret` (`client_secret_file` ou `client_secret_env` ; jamais en clair) |
 | `data_dir` | `/data` | État SQLite, rapports, clé de session, `settings.yaml` |
 | `journal_dir` | `<destination.root>/logs` | Journaux lisibles (`journal.log`, `runs.log`, `runs/`) et `journal.jsonl` chaîné. Conservés avec l'archive, jamais tournés. Voir [layout-and-logs.md](layout-and-logs.md) |
@@ -55,7 +55,7 @@ Globs : `*` dans un dossier, `**` à travers les dossiers, un motif sans `/` cor
 ## Réglages modifiés dans l'interface web
 
 La page *Paramètres* écrit `sites`, `defaults.retention`, `defaults.schedule`, `defaults.mode`, `defaults.max_deletions_per_run`, `safety.allow_deletions`, `safety.deletion_method`, `nas_edits`, `stub.enabled` et `destination.unc_prefix` dans `/data/settings.yaml`, qui
-l'emporte sur `config.yaml` pour ces seules clés. L'authentification, les chemins, l'accès web et les autres garde-fous restent dans `config.yaml`. Voir
+l'emporte sur `config.yaml` pour ces seules clés. Les chemins, l'accès web et les autres garde-fous restent dans `config.yaml`. La connexion à Microsoft 365 n'est pas dans `settings.yaml` : sans `tenant_id`, `client_id` ni `auth` dans `config.yaml`, l'assistant la range dans `/data/identity/`. Voir
 [layout-and-logs.md](layout-and-logs.md#la-page-paramètres-et-le-multi-sites).
 
 Les réglages de l'onglet *Alertes* sont à part, dans `/data/notifications.json` (ils contiennent le mot de passe SMTP et le jeton ntfy). Voir

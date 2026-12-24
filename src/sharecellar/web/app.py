@@ -21,6 +21,7 @@ from ..alerts import send_errors
 from ..engine import approval, planner
 from ..service import Service
 from ..util import Retention, human_size, iso, parse_iso, utcnow
+from .identity_api import register as register_identity
 from .notify_api import register as register_alerts
 from .security import (
     MIN_PASSWORD_LEN,
@@ -157,6 +158,7 @@ def create_app(svc: Service) -> FastAPI:
             "csrf": data["csrf"] if data else None,
             "setup_required": setup_token["value"] is not None,
             "version": __version__, "mode": cfg.effective_mode,
+            "configured": cfg.configured if data else None,
         }  # fmt: skip
 
     @app.post("/api/setup")
@@ -619,6 +621,8 @@ def create_app(svc: Service) -> FastAPI:
 
     # ---------------------------------------------------------------- actions
     def _bg(name: str, fn) -> dict[str, Any]:  # type: ignore[no-untyped-def]
+        if not cfg.configured:
+            raise HTTPException(409, "ShareCellar n'est pas encore connecté à Microsoft 365")
         if svc.run_lock.locked():
             raise HTTPException(409, "une opération est déjà en cours")
         threading.Thread(target=fn, name=name, daemon=True).start()
@@ -701,6 +705,7 @@ def create_app(svc: Service) -> FastAPI:
 
     register_settings(app, svc, session)
     register_alerts(app, svc, session)
+    register_identity(app, svc, session)
 
     # -------------------------------------------------------------- static SPA
     @app.get("/", include_in_schema=False)
