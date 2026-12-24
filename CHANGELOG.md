@@ -2,7 +2,7 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
-## [Non publié]
+## [0.10.0] - 2026-12-24
 
 ### Ajouté
 - **Alertes par e-mail (SMTP) et par ntfy** (Paramètres → Alertes), chaque canal s'activant à part : un message à chaque échec (passage, inventaire, passage interrompu, envoi de fichiers en erreur) et avant l'expiration du certificat (60, 30, 14, 7 et 1 jours, puis à l'expiration). **Rapport quotidien** à activer, à l'heure choisie. Bouton de test ; un envoi qui échoue est signalé sur la *Vue d'ensemble*.
