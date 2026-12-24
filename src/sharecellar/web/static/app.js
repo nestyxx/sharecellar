@@ -33,14 +33,14 @@ const I18N = {
     export_yaml: "Exporter en YAML", rule_kind: "Type", never: "Ne pas archiver", always: "Archiver", retention: "Rétention", note: "Note",
     rules_help: "Les choix faits dans l'Explorateur (archiver ou non) et les durées de rétention fixées dossier par dossier.",
     verify: "Vérifier l'intégrité", plan_title: "Plan d'archivage", plan_count: "fichiers à archiver", plan_skipped: "Exclus", plan_confirm: "Autoriser les suppressions",
-    plan_confirm_help: "Les suppressions dans SharePoint restent bloquées tant que vous ne les autorisez pas ici, après avoir relu ce plan. L'autorisation ne vaut que pour les bibliothèques de ce plan : un site ajouté ensuite, ou une rétention raccourcie, demande une nouvelle relecture. Saisissez votre mot de passe pour confirmer.",
+    plan_confirm_help: "Les suppressions dans SharePoint restent bloquées tant que vous ne les autorisez pas ici, après avoir relu ce plan. L'autorisation ne vaut que pour les bibliothèques de ce plan : un site ajouté ensuite, une rétention raccourcie ou quelque chose de coché en plus demande une nouvelle relecture. Saisissez votre mot de passe pour confirmer.",
     confirmed: "Suppressions autorisées", not_confirmed: "Suppressions non autorisées", revoke: "Révoquer l'autorisation",
-    deletions_blocked: "La configuration n'autorise pas les suppressions (mode « live » et safety.allow_deletions requis dans config.yaml).",
+    deletions_blocked: "Le mode actuel ne supprime rien dans SharePoint. Le mode Réel se choisit dans Paramètres → Mode et sécurité.",
     failed: "en échec", retry: "Réessayer", none: "Aucun résultat", loading: "Chargement…", error: "Erreur", action: "Action", result: "Résultat",
     when: "Date", run: "Passage", candidates: "Candidats", archived: "Archivés", errors: "Erreurs", skipped: "Ignorés",
     change_pw: "Mot de passe", current_pw: "Mot de passe actuel", new_pw: "Nouveau mot de passe",
     events: "Événements", all_actions: "Tout", folder_empty: "Dossier vide", old_files: "anciens", sync_started: "Traitement lancé.",
-    explorer_empty: "Aucun site synchronisé pour l'instant. Ajoutez un site dans Paramètres, puis actualisez l'inventaire.",
+    explorer_empty: "Aucun site pour l'instant. Ajoutez-en un dans Paramètres : son inventaire se lance tout seul.",
     only_nas_modified: "Modifiés sur le NAS",
     signout: "Se déconnecter", collapse_menu: "Replier le menu", expand_menu: "Déplier le menu", open_menu: "Ouvrir le menu",
     sub_overview: "Vue d'ensemble de l'archivage SharePoint.", sub_catalog: "Tous les fichiers suivis par ShareCellar : retrouver, restaurer.",
@@ -56,11 +56,12 @@ const I18N = {
     logs_where: "Dossier des logs sur le NAS", logs_help: "Des fichiers texte lisibles : journal.log (tout ce qui se passe, jour par jour), runs.log (une ligne par passage) et le détail de chaque passage dans le dossier runs.",
     view: "Afficher", download: "Télécharger", file: "Fichier", modified_on: "Modifié le",
     /* paramètres */
-    s_sources: "Sites SharePoint", s_general: "Général", s_security: "Sécurité et stockage",
+    s_sources: "Sites SharePoint", s_general: "Général", s_security: "Mode et sécurité",
     add_site: "Ajouter un site SharePoint", edit: "Modifier", site_label: "Nom affiché", site_url: "Adresse du site SharePoint",
     site_url_hint: "Par exemple https://contoso.sharepoint.com/sites/Compta", find_site: "Rechercher le site", pick_libs: "Bibliothèques à archiver",
+    lib_folder_hint: "Le sous-dossier range cette bibliothèque à part, dans le dossier du site sur le NAS. Il ne change rien à ce qui est archivé.", lib_folder_auto: "vide : aucun", lib_folder_auto_named: "vide :",
     nas_folder: "Dossier sur le NAS", nas_auto: "Dossier au nom du site (automatique)", nas_sub: "Dossier avec un autre nom",
-    nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier de la bibliothèque (vide = automatique)", site_retention: "Rétention de ce site", retention_inherit: "Comme le site",
+    nas_sub_name: "Nom du dossier", lib_folder: "Sous-dossier sur le NAS", site_retention: "Rétention de ce site", retention_inherit: "Comme le site",
     pick_hint: "Cochez ce qui doit être archivé, décochez ce qui doit rester dans SharePoint. La rétention et les exclusions s'appliquent ensuite à ce qui est coché.",
     pick_library: "Toute la bibliothèque", pick_label: "Archiver", to_archive: "à archiver aujourd'hui", nothing_chosen: "Rien n'est coché : rien ne sera archivé.",
     mixed_title: "Des choix différents à l'intérieur", mixed_text: "élément(s) à l'intérieur ont un autre choix. Votre réponse les remplacera.",
@@ -74,9 +75,22 @@ const I18N = {
     default_retention: "Rétention par défaut", retention_hint: "Durée sans modification avant archivage.", schedule: "Planification", custom: "Personnalisée",
     sch_daily2: "Tous les jours à 2 h", sch_daily23: "Tous les jours à 23 h", sch_sat: "Le samedi à 3 h", sch_mon: "Le lundi à 3 h", cron_hint: "Expression cron, heure du conteneur",
     nas_edits_title: "Fichiers modifiés sur le NAS", nas_edits_help: "Si quelqu'un modifie un fichier archivé, il est repéré. En manuel, on le remonte à la demande ; en automatique, il retourne seul dans SharePoint une fois laissé tranquille.",
-    nas_manual: "Manuel (à la demande)", nas_auto_mode: "Automatique", settle: "Remonter après (minutes sans modification)", scan: "Vérifier toutes les (minutes)",
+    nas_manual: "Manuel (à la demande)", nas_auto_mode: "Automatique", settle: "Délai avant remontée (min)", scan: "Contrôle toutes les (min)",
     shortcuts_title: "Raccourcis", unc_prefix: "Chemin réseau de l'archive", unc_hint: "Ce que voient les postes, par exemple \\\\NAS\\archives. Utilisez un nom ou une adresse que les PC savent résoudre.",
-    readonly_cfg: "Ces réglages se changent dans config.yaml sur le NAS (volontairement hors de l'interface).",
+    readonly_cfg: "Fixé à l'installation, dans config.yaml sur le NAS.",
+    storage_title: "Stockage", mode_title: "Mode de fonctionnement", mode_change: "Changer de mode", mode_apply: "Appliquer",
+    mode_dry_help: "Rien n'est copié ni supprimé. Pour préparer et vérifier.",
+    mode_copy_help: "Les fichiers sont copiés et vérifiés sur le NAS. SharePoint n'est pas modifié.",
+    mode_live_help: "Les fichiers vérifiés sont supprimés de SharePoint, après relecture du plan. Demande le droit « write » sur chaque site.",
+    mode_restore_note: "La restauration d'un fichier archivé écrit dans SharePoint : elle n'est possible qu'en mode Réel.",
+    mode_forced: "La simulation est imposée par le conteneur : retirez SHARECELLAR_FORCE_DRY_RUN du fichier compose pour pouvoir changer de mode.",
+    method: "Suppression dans SharePoint", method_bin: "Vers la corbeille (récupérable environ 93 jours)", method_perm: "Définitive (libère la place tout de suite)",
+    method_hint: "En définitive, la copie du NAS devient la seule : vérifiez qu'elle est sauvegardée.",
+    cap: "Suppressions maximum par passage", cap_hint: "Le passage s'arrête quand ce nombre est atteint. Commencez petit.",
+    live_title: "Passer en mode Réel", live_help: "Des fichiers pourront être supprimés de SharePoint, une fois le plan relu et autorisé. Saisissez votre mot de passe.",
+    live_help_perm: "Suppression DÉFINITIVE : rien ne passera par la corbeille SharePoint.",
+    syncing_site: "Inventaire du site lancé : il apparaîtra dans l'Explorateur dans quelques instants.",
+    old_unchecked: "non cochés", could_be: "fichiers anciens pourraient l'être", old_hidden: "fichier(s) ancien(s) non coché(s) n'apparaissent pas ici.", whole_library: "Toute la bibliothèque",
     cfg_mode: "Mode", cfg_deletions: "Suppressions autorisées (config)", cfg_method: "Méthode de suppression", cfg_root: "Dossier d'archive (conteneur)", cfg_sidecars: "Fiches de description", cfg_logs: "Dossier des logs",
     sidecar_hidden: "Dossier caché .sharecellar", sidecar_beside: "À côté de chaque fichier", yes: "oui", no: "non",
     settings_file: "Réglages enregistrés dans /data/settings.yaml (interface web)", settings_cfg: "Réglages lus dans config.yaml",
@@ -88,7 +102,7 @@ const ACTION_LABEL = {
   fr: { detected: "détecté", copied: "copié", verified: "vérifié", deleted: "supprimé", stub_created: "raccourci créé", restored: "restauré", no_stub: "archivé sans raccourci", error: "erreur", nas_modified: "modifié sur le NAS", nas_missing: "absent du NAS" },
 };
 const EVENT_LABEL = {
-  fr: { run_started: "passage démarré", run_finished: "passage terminé", service_started: "service démarré", login: "connexion", login_failed: "connexion refusée", user_created: "compte créé", password_changed: "mot de passe changé", deletions_confirmed: "suppressions autorisées", deletions_revoked: "autorisation retirée", emergency_stop: "arrêt d'urgence", emergency_stop_lifted: "arrêt d'urgence levé", restore_requested: "restauration demandée", rule_set: "règle enregistrée", config_changed: "configuration modifiée" },
+  fr: { run_started: "passage démarré", run_finished: "passage terminé", service_started: "service démarré", login: "connexion", login_failed: "connexion refusée", user_created: "compte créé", password_changed: "mot de passe changé", deletions_confirmed: "suppressions autorisées", deletions_revoked: "autorisation retirée", emergency_stop: "arrêt d'urgence", emergency_stop_lifted: "arrêt d'urgence levé", restore_requested: "restauration demandée", rule_set: "règle enregistrée", rule_removed: "règle supprimée", config_changed: "configuration modifiée", mode_changed: "mode changé" },
 };
 
 let SESSION = null;
@@ -115,6 +129,8 @@ const SKIP_FR = { pinned: "écarté de l'archivage", checked_out: "extrait (en c
   retention_label: "étiquette de rétention", retention_label_unreadable: "étiquette illisible", gone: "disparu de SharePoint", no_longer_eligible: "plus assez ancien", no_remote_hash: "sans empreinte SharePoint",
   outside_selection: "non choisi pour l'archivage", excluded_glob: "exclu par un motif", below_min_size: "trop petit", above_max_size: "trop volumineux", no_modified_date: "sans date de modification", stub: "raccourci ShareCellar", not_a_file: "pas un fichier" };
 const skipLabel = (k) => SKIP_FR[k] || k;
+const STATE_LABEL = { detected: "détecté", downloading: "en cours de copie", verified: "vérifié", stored: "en copie seule (SharePoint intact)", deleted: "supprimé, raccourci à poser",
+  archived: "archivé", restored: "restauré", skipped: "ignoré", failed: "en échec" };
 const actionLabel = (a) => (a.startsWith("event:") ? (EVENT_LABEL.fr[a.slice(6)] || a.slice(6)) : a.startsWith("skipped:") ? "ignoré : " + skipLabel(a.slice(8)) : ACTION_LABEL.fr[a] || a);
 
 // ---------------------------------------------------------------- helpers
@@ -335,6 +351,7 @@ async function viewOverview() {
     callout(o.mode === "live" ? "bad" : o.mode === "copy" ? "warn" : "", o.mode === "live" ? "bolt" : o.mode === "copy" ? "content_copy" : "science",
       h("strong", {}, t("mode") + " " + MODE_LABEL[o.mode].toLowerCase()), " — ", modeText, " ",
       o.mode === "live" ? h("span", { class: "badge " + (o.deletions_confirmed ? "b-ok" : "b-archivable") }, o.deletions_confirmed ? t("confirmed") : t("not_confirmed")) : null,
+      " ", h("a", { href: "#/settings", onclick: () => sessionStorage.setItem("sc_settings_tab", "security") }, t("mode_change")),
       o.running ? h("div", { class: "muted" }, t("running")) : null),
     h("div", { class: "grid" },
       h("div", { class: "card card-accent kpi" }, h("div", { class: "lbl" }, ic("inventory_2", "sm"), t("archived_files")), h("div", { class: "val" }, fmtNum(st.files)), (o.states.stored || {}).files ? h("div", { class: "sub" }, fmtNum(o.states.stored.files) + " " + t("s_stored")) : null),
@@ -455,10 +472,13 @@ async function toggleChoice(libId, item, refresh) {
 // Première ligne de l'arborescence : la bibliothèque entière, et ce que le choix donne.
 function libraryRow(lib, data) {
   const root = { path: "", selected: data.selected, mixed: data.mixed };
-  const chosen = data.to_archive;
+  const chosen = data.to_archive, left = data.unchosen;
+  const nothing = !data.selected && !data.mixed;
+  const text = nothing ? t("nothing_chosen") + (left && left.files ? " " + fmtNum(left.files) + " " + t("could_be") + " (" + fmtSize(left.bytes) + ")." : "")
+    : chosen ? fmtCount(chosen.files) + " " + t("to_archive") + " · " + fmtSize(chosen.bytes) + (left && left.files ? " · " + fmtNum(left.files) + " " + t("old_files") + " " + t("old_unchecked") : "") : "";
   return h("div", { class: "tree-root" },
     h("label", { class: "check" }, pickBox(lib.id, root, () => redrawTree(), lib.name), h("strong", {}, t("pick_library") + " « " + lib.name + " »")),
-    h("span", { class: "muted small" }, !data.selected && !data.mixed ? t("nothing_chosen") : chosen ? fmtCount(chosen.files) + " " + t("to_archive") + " · " + fmtSize(chosen.bytes) : ""));
+    h("span", { class: "muted small" }, text));
 }
 // Liste à plat des fichiers archivables (ou plus anciens que l'âge choisi).
 async function drawOld(libId, years, host, offset = 0) {
@@ -466,12 +486,14 @@ async function drawOld(libId, years, host, offset = 0) {
   const d = await api("/old?library_id=" + libId + "&years=" + years + "&offset=" + offset + "&limit=" + PAGE);
   const redraw = () => drawOld(libId, years, host, offset);
   if (!d.items.length && offset) return drawOld(libId, years, host, 0);
-  if (!d.items.length) { host.replaceChildren(h("p", { class: "muted" }, t("old_none"))); return; }
+  const hidden = d.unchosen ? h("p", { class: "muted" }, fmtNum(d.unchosen) + " " + t("old_hidden")) : null;
+  if (!d.items.length) { host.replaceChildren(h("p", { class: "muted" }, t("old_none")), hidden || ""); return; }
   const go = safe(async (to) => { await drawOld(libId, years, host, to); host.scrollIntoView({ block: "nearest" }); });
   const outside = d.total - d.eligible;
   host.replaceChildren(
     h("p", { class: "muted" }, fmtNum(d.total) + " " + t("old_of") + " · " + fmtSize(d.bytes)
       + (outside ? " · " + fmtNum(outside) + " " + t("old_outside") : "")),
+    hidden || "",
     tableOf([t("path"), t("modified"), t("size"), t("status"), ""], d.items.map((it) => {
       const i = it.path.lastIndexOf("/");
       const more = h("button", { class: "icon", "aria-haspopup": "menu", "aria-label": t("actions") + " : " + it.name,
@@ -537,7 +559,9 @@ function treeNode(libId, it) {
   };
   const twisty = h("button", { class: "twisty" + (it.folder ? "" : " leaf"), "aria-label": it.name, tabindex: it.folder ? "0" : "-1",
     onclick: async (e) => { e.stopPropagation(); if (it.folder) await show(li.getAttribute("aria-expanded") !== "true"); } }, arrow);
-  const extra = it.folder && it.old_files ? h("span", { class: "old-pill" }, it.old_files + " " + (it.old_files > 1 ? t("old_files") : "ancien") + " · " + fmtSize(it.old_bytes)) : null;
+  const olds = (n) => fmtNum(n) + " " + (n > 1 ? t("old_files") : "ancien");
+  const extra = it.folder ? [it.old_files ? h("span", { class: "old-pill" }, olds(it.old_files) + " · " + fmtSize(it.old_bytes)) : null,
+    it.unchosen_files ? h("span", { class: "old-pill out" }, olds(it.unchosen_files) + " " + (it.unchosen_files > 1 ? t("old_unchecked") : "non coché") + " · " + fmtSize(it.unchosen_bytes)) : null] : null;
   const rule = it.retention_rule ? h("span", { class: "badge b-pinned" }, retFr(it.retention_rule)) : null;
   const refresh = () => redrawTree();
   // ce qui est déjà sur le NAS ne se choisit plus : on le restaure
@@ -614,9 +638,9 @@ async function viewCatalog() {
   };
   const stateBadge = (s, nas) => nas === "modified" ? h("span", { class: "badge b-archivable" }, t("nas_modified"))
     : nas === "missing" ? h("span", { class: "badge b-bad" }, t("nas_missing"))
-    : h("span", { class: "badge " + (s === "failed" ? "b-bad" : s === "archived" ? "b-archived" : "b-active") }, s === "archived" ? t("s_archived") : s === "stored" ? t("s_stored") : s);
+    : h("span", { class: "badge " + (s === "failed" ? "b-bad" : s === "archived" ? "b-archived" : "b-active") }, STATE_LABEL[s] || s);
   const pathCell = (p) => { const i = p.lastIndexOf("/"); return h("div", { class: "pathcell" }, i >= 0 ? h("span", { class: "dir" }, p.slice(0, i + 1)) : null, h("strong", {}, p.slice(i + 1))); };
-  const catalogRow = (r) => h("tr", {}, h("td", {}, pathCell(r.orig_path), h("div", { class: "muted small" }, r.library + (r.error ? " — " + r.error : ""))),
+  const catalogRow = (r) => h("tr", {}, h("td", {}, pathCell(r.orig_path), h("div", { class: "muted small" }, r.library + (r.error ? " — " + skipLabel(r.error) : ""))),
     h("td", { class: "num" }, fmtSize(r.size)), h("td", {}, fmtDate(r.modified)), h("td", {}, stateBadge(r.state, r.nas_state)), h("td", {}, fmtDate(r.archived_at)), h("td", { class: "num" }, rowActions(r)));
   const drawTabs = () => tabsHost.replaceChildren(tabBar(tabs, state, (id) => { state = id; sessionStorage.setItem("sc_cat_state", id); offset = 0; drawTabs(); load(); }));
   const load = safe(async () => {
@@ -692,7 +716,7 @@ async function viewRules() {
   const rules = await api("/rules");
   shell("rules", [pageHead(t("rules"), t("rules_help"),
     h("button", { onclick: safe(async () => { const y = await api("/rules/export"); const a = h("a", { href: URL.createObjectURL(new Blob([y], { type: "text/yaml" })), download: "sharecellar-rules.yaml" }); document.body.append(a); a.click(); a.remove(); }) }, ic("download", "sm"), t("export_yaml"))),
-    rules.length ? tableOf([t("library"), t("path"), t("rule_kind"), t("note"), ""], rules.map((r) => h("tr", {}, h("td", {}, r.library), h("td", {}, h("span", { class: "pill-code" }, "/" + r.path)),
+    rules.length ? tableOf([t("library"), t("path"), t("rule_kind"), t("note"), ""], rules.map((r) => h("tr", {}, h("td", {}, lastSeg(r.site_url) + " / " + r.library), h("td", {}, r.path ? h("span", { class: "pill-code" }, "/" + r.path) : t("whole_library")),
       h("td", {}, r.kind === "never" ? h("span", { class: "badge b-pinned" }, t("never")) : r.kind === "always" ? h("span", { class: "badge b-archived" }, t("always")) : h("span", { class: "badge b-archivable" }, t("retention") + " " + retFr(r.value))), h("td", { class: "muted" }, (r.note || "") + (r.created_by ? " (" + r.created_by + ")" : "")),
       h("td", { class: "num" }, h("button", { class: "danger", onclick: safe(async () => { await api("/rules/" + r.id, { method: "DELETE" }); render(); }) }, ic("delete", "sm"), t("delete")))))) : h("p", { class: "muted" }, t("none"))]);
 }
@@ -788,9 +812,12 @@ async function siteDialog(S, existing) {
       const h0 = have[n];
       const on = h("input", { type: "checkbox", checked: cur ? !!h0 : libNames.length === 1, "aria-label": n });
       const ret = ageSelect({ "aria-label": t("retention") + " " + n }, (h0 && h0.retention) || "", t("retention_inherit"));
-      const fol = h("input", { value: (h0 && h0.folder) || "", autocomplete: "off", "aria-label": t("lib_folder") + " " + n });
+      const main = ["documents", "documents partagés", "shared documents"].includes(n.toLowerCase());
+      const fol = h("input", { value: (h0 && h0.folder) || "", autocomplete: "off", "aria-label": t("lib_folder") + " " + n, placeholder: main ? t("lib_folder_auto") : t("lib_folder_auto_named") + " " + n });
       const exc = h("textarea", { rows: "2", "aria-label": t("exclusions") + " " + n }, (h0 && h0.exclude ? h0.exclude : []).join("\n"));
-      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol), h("div", { class: "field" }, h("label", {}, t("exclusions")), exc));
+      const opts = h("div", { class: "opts" }, h("div", { class: "field" }, h("label", {}, t("retention")), ret), h("div", { class: "field" }, h("label", {}, t("lib_folder")), fol),
+        h("p", { class: "hint full" }, t("lib_folder_hint")), h("div", { class: "field full" }, h("label", {}, t("exclusions")), exc));
+      for (const el of [ret, fol, exc]) el.addEventListener("input", () => refreshPreview());
       opts.hidden = !on.checked;
       on.addEventListener("change", () => { opts.hidden = !on.checked; refreshPreview(); });
       return { n, on, ret, fol, exc, h0, node: h("div", { class: "libpick" }, h("div", { class: "row" }, h("label", { class: "check" }, on, ic("folder_open", "sm"), h("strong", {}, n))), opts) };
@@ -821,15 +848,15 @@ async function siteDialog(S, existing) {
     for (const el of [label, folderMode, folderName, siteRet]) el.addEventListener("input", refreshPreview);
     body.replaceChildren(stepper(2),
       h("div", { class: "field" }, h("label", { for: "sl" }, t("site_label")), label, h("div", { class: "hint" }, (f ? f.url : existing.url))),
-      h("h3", {}, t("pick_libs")), h("p", { class: "muted small" }, t("pick_later")), ...libRows.map((r) => r.node),
-      h("h3", {}, t("nas_folder")), h("div", { class: "field" }, folderMode), subField,
+      h("div", { class: "field" }, h("label", { for: "sfm" }, t("nas_folder")), folderMode), subField,
       h("div", { class: "field" }, h("label", { for: "sr" }, t("site_retention")), siteRet, h("div", { class: "hint" }, t("retention_hint"))),
-      h("div", { class: "field" }, h("label", { for: "ss" }, t("site_shortcuts")), siteShort, h("div", { class: "hint" }, t("shortcuts_hint"))), previewBox);
+      h("div", { class: "field" }, h("label", { for: "ss" }, t("site_shortcuts")), siteShort, h("div", { class: "hint" }, t("shortcuts_hint"))),
+      h("h3", {}, t("pick_libs")), h("p", { class: "muted small" }, t("pick_later")), ...libRows.map((r) => r.node), previewBox);
     refreshPreview();
     setButtons([{ label: t("cancel"), value: "", icon: "close" }, { label: t("save"), id: "save-site", primary: true, icon: "check", onclick: async () => {
       const b = collect();
       if (!b.libraries.length) { toast(t("pick_libs"), true); return false; }
-      try { await api("/settings/sites", { method: existing ? "PUT" : "POST", body: b }); toast(t("saved")); } catch (e) { toast(e.message, true); return false; }
+      try { const r = await api("/settings/sites", { method: existing ? "PUT" : "POST", body: b }); toast(t("saved")); if (r.syncing) toast(t("syncing_site")); } catch (e) { toast(e.message, true); return false; }
       return true; } }]);
   };
   let actionsHost = null;
@@ -877,15 +904,40 @@ function settingsGeneral(S, host) {
     S.editable ? h("p", { class: "after-grid" }, h("button", { class: "primary", id: "save-general", onclick: save }, ic("check", "sm"), t("save"))) : null);
 }
 function settingsSecurity(S, host) {
-  const modeLbl = modeBadge(S.mode);
-  host.replaceChildren(callout("", "lock", t("readonly_cfg")),
-    h("div", { class: "card card-accent" }, h("dl", { class: "facts" },
-      h("dt", {}, t("cfg_mode")), h("dd", {}, modeLbl),
-      h("dt", {}, t("cfg_deletions")), h("dd", {}, S.safety.allow_deletions ? t("yes") : t("no")),
-      h("dt", {}, t("cfg_method")), h("dd", {}, S.safety.deletion_method),
+  const forced = S.forced_dry_run;
+  const choice = (value, label, help) => {
+    const input = h("input", { type: "radio", name: "mode", value, id: "m-" + value, checked: S.mode === value, disabled: !S.editable || (forced && value !== "dry-run") });
+    return { input, node: h("label", { class: "mode-choice", for: "m-" + value }, input, h("span", {}, h("strong", {}, label), h("span", { class: "muted small" }, help))) };
+  };
+  const choices = [choice("dry-run", MODE_LABEL["dry-run"], t("mode_dry_help")), choice("copy", MODE_LABEL.copy, t("mode_copy_help")), choice("live", MODE_LABEL.live, t("mode_live_help"))];
+  const method = h("select", { id: "md", disabled: !S.editable }, [["recycle_bin", t("method_bin")], ["permanent", t("method_perm")]].map(([v, l]) => h("option", { value: v }, l)));
+  method.value = S.safety.deletion_method;
+  const cap = h("input", { id: "mc", type: "number", min: "1", value: S.max_deletions_per_run || 20, disabled: !S.editable });
+  const live = h("div", { class: "live-opts" }, h("div", { class: "field" }, h("label", { for: "md" }, t("method")), method, h("div", { class: "hint" }, t("method_hint"))),
+    h("div", { class: "field" }, h("label", { for: "mc" }, t("cap")), cap, h("div", { class: "hint" }, t("cap_hint"))));
+  const picked = () => choices.find((c) => c.input.checked).input.value;
+  const sync = () => { live.hidden = picked() !== "live"; };
+  for (const c of choices) c.input.addEventListener("change", sync);
+  sync();
+  const apply = safe(async () => {
+    const mode = picked();
+    const body = { mode, deletion_method: method.value, max_deletions_per_run: mode === "live" ? Number(cap.value) : S.max_deletions_per_run };
+    if (mode === "live") {
+      body.password = await promptDialog(t("live_title"), t("live_help") + (method.value === "permanent" ? " " + t("live_help_perm") : ""), "", "password");
+      if (!body.password) return;
+    }
+    await api("/settings/mode", { method: "PUT", body });
+    SESSION = await api("/session"); toast(t("saved")); render();
+  });
+  host.replaceChildren(h("div", { class: "grid wide" },
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("tune", "sm"), t("mode_title")),
+      forced ? callout("warn", "lock", t("mode_forced")) : null,
+      choices.map((c) => c.node), live, h("p", { class: "muted small" }, t("mode_restore_note")),
+      h("p", { class: "after-grid" }, h("button", { class: "primary", id: "save-mode", disabled: !S.editable, onclick: apply }, ic("check", "sm"), t("mode_apply")))),
+    h("div", { class: "card card-accent" }, h("h3", {}, ic("lock", "sm"), t("storage_title")), h("p", { class: "muted small" }, t("readonly_cfg")), h("dl", { class: "facts" },
       h("dt", {}, t("cfg_root")), h("dd", {}, h("code", {}, S.archive_root)),
       h("dt", {}, t("cfg_sidecars")), h("dd", {}, S.sidecars === "hidden" ? t("sidecar_hidden") : t("sidecar_beside")),
-      h("dt", {}, t("cfg_logs")), h("dd", {}, h("code", {}, S.logs_dir)))));
+      h("dt", {}, t("cfg_logs")), h("dd", {}, h("code", {}, S.logs_dir))))));
 }
 
 // ------------------------------------------------------------------ boot

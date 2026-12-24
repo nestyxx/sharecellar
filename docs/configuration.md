@@ -48,14 +48,14 @@ Globs : `*` dans un dossier, `**` à travers les dossiers, un motif sans `/` cor
 | Variable | Effet |
 |---|---|
 | `SHARECELLAR_CONFIG` | Chemin de la configuration |
-| `SHARECELLAR_FORCE_DRY_RUN=1` | Force `dry-run` quoi que dise la configuration (à utiliser pendant les tests) |
+| `SHARECELLAR_FORCE_DRY_RUN=1` | Force `dry-run` quoi que disent la configuration et l'interface web |
 | `SHARECELLAR_NEW_PASSWORD` | `sharecellar user add` non interactif |
 | `SHARECELLAR_DEBUG=1` | Expose le schéma OpenAPI sur `/api/openapi.json` |
 
 ## Réglages modifiés dans l'interface web
 
-La page *Paramètres* écrit `sites`, `defaults.retention`, `defaults.schedule`, `nas_edits` et `destination.unc_prefix` dans `/data/settings.yaml`, qui
-l'emporte sur `config.yaml` pour ces seules clés. Le mode, la sécurité, l'authentification et les chemins restent dans `config.yaml`. Voir
+La page *Paramètres* écrit `sites`, `defaults.retention`, `defaults.schedule`, `defaults.mode`, `defaults.max_deletions_per_run`, `safety.allow_deletions`, `safety.deletion_method`, `nas_edits`, `stub.enabled` et `destination.unc_prefix` dans `/data/settings.yaml`, qui
+l'emporte sur `config.yaml` pour ces seules clés. L'authentification, les chemins, l'accès web et les autres garde-fous restent dans `config.yaml`. Voir
 [layout-and-logs.md](layout-and-logs.md#la-page-paramètres-et-le-multi-sites).
 
 ## Règles créées dans l'interface

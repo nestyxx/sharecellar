@@ -102,9 +102,12 @@ def create_app(svc: Service) -> FastAPI:
     setup_token: dict[str, str | None] = {"value": None}
     if not svc.db.one("SELECT 1 FROM users LIMIT 1"):
         setup_token["value"] = secrets.token_urlsafe(18)
-        log.warning("No user exists yet. First-run setup token (valid until restart): %s",
+        log.warning("Aucun compte : jeton de première configuration (valable jusqu'au redémarrage) : %s",
                     setup_token["value"])  # fmt: skip
-        print(f"\n  ShareCellar first-run setup token: {setup_token['value']}\n", flush=True)
+        print(
+            f"\n  ShareCellar, jeton de première configuration : {setup_token['value']}\n",
+            flush=True,
+        )
 
     # ------------------------------------------------------------ middleware
     @app.middleware("http")
@@ -112,7 +115,7 @@ def create_app(svc: Service) -> FastAPI:
         ip = request.client.host if request.client else None
         if not network_allowed(ip, cfg.web.allowed_networks):
             return PlainTextResponse(
-                "Forbidden: this interface is reachable from the LAN only.", 403
+                "Interdit : cette interface n'est accessible que depuis le réseau local.", 403
             )
         resp: Response = await call_next(request)
         resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -275,7 +278,8 @@ def create_app(svc: Service) -> FastAPI:
         now = utcnow()
         # "Old" per child folder = what a run would take there (rules, pins, exclusions), so the
         # badges always agree with the plan and with the archivable view.
-        old, totals = views.old(lib, years).folders, views.totals(lib)
+        aged, totals = views.old(lib, years), views.totals(lib)
+        old = aged.folders
         where, args = "drive_id=? AND parent_id=? AND is_root=0", (lib.drive_id, parent["item_id"])
         live = svc.db.one(f"SELECT count(*) n FROM items WHERE {where}", args)["n"]  # noqa: S608
         out = []
@@ -293,6 +297,8 @@ def create_app(svc: Service) -> FastAPI:
                 old_files, old_bytes = old.get(r["path"], (0, 0))
                 files, size = totals.get(r["path"], (0, 0))
                 entry.update(old_files=old_files, old_bytes=old_bytes, files=files, bytes=size)
+                unchosen = aged.potential.get(r["path"], (0, 0))
+                entry.update(unchosen_files=unchosen[0], unchosen_bytes=unchosen[1])
                 over = rules.retention.get(r["path"])
                 if over:
                     entry["retention_rule"] = over
@@ -323,6 +329,7 @@ def create_app(svc: Service) -> FastAPI:
         if not path:
             chosen = views.old(lib)
             answer["to_archive"] = {"files": len(chosen.candidates), "bytes": chosen.total_bytes}
+            answer["unchosen"] = {"files": chosen.potential_files, "bytes": chosen.potential_bytes}
         return answer
 
     def differing(rules: planner.RuleSet, path: str) -> int:
@@ -403,7 +410,8 @@ def create_app(svc: Service) -> FastAPI:
                           "size": c.size, "modified": c.modified, "web_url": row["web_url"], **st,
                           "status": "archivable" if c.item_id in eligible.ids else "active"})  # fmt: skip
         return {"total": len(shown.candidates), "bytes": shown.total_bytes, "offset": offset,
-                "eligible": len(shown.ids & eligible.ids), "items": items}  # fmt: skip
+                "eligible": len(shown.ids & eligible.ids), "unchosen": shown.potential_files,
+                "items": items}  # fmt: skip
 
     # ------------------------------------------------------------------ rules
     @app.get("/api/rules")
@@ -493,8 +501,18 @@ def create_app(svc: Service) -> FastAPI:
         )
         return {"total": total, "items": [dict(r) for r in rows]}
 
+    def need_writable() -> None:
+        """A restoration writes into SharePoint: say so at once, not in a failed job later."""
+        if not cfg.deletions_allowed:
+            raise HTTPException(
+                409,
+                "la restauration écrit dans SharePoint : passez d'abord en mode Réel "
+                "(Paramètres → Mode et sécurité)",
+            )
+
     @app.post("/api/catalog/{cid}/restore")
     def restore_item(cid: int, user: dict = Depends(session)) -> dict[str, Any]:
+        need_writable()
         row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] not in ("archived", "deleted"):
             raise HTTPException(409, "seuls les fichiers archivés peuvent être restaurés")
@@ -506,6 +524,7 @@ def create_app(svc: Service) -> FastAPI:
     @app.post("/api/catalog/{cid}/push-nas")
     def push_nas_version(cid: int, user: dict = Depends(session)) -> dict[str, Any]:
         """The file was edited on the NAS: put *that* version back in SharePoint."""
+        need_writable()
         row = svc.db.one("SELECT state, nas_state FROM catalog WHERE id=?", (cid,))
         if not row or row["state"] != "archived" or row["nas_state"] != "modified":
             raise HTTPException(409, "ce fichier n'a pas été modifié sur le NAS")
@@ -531,6 +550,7 @@ def create_app(svc: Service) -> FastAPI:
         }
         if not body.confirm:
             return {**info, "queued": 0}
+        need_writable()
         if len(rows) > 5000:
             raise HTTPException(
                 413, "plus de 5000 fichiers : restaurez les sous-dossiers un par un"
@@ -654,7 +674,9 @@ def create_app(svc: Service) -> FastAPI:
         p = Path(cfg.safety.kill_switch_file)
         if body.on:
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(f"stopped from the web UI at {iso(utcnow())}\n")
+            p.write_text(
+                f"arrêt demandé depuis l'interface web le {iso(utcnow())}\n", encoding="utf-8"
+            )
         else:
             p.unlink(missing_ok=True)
         svc.audit.event("emergency_stop" if body.on else "emergency_stop_lifted", actor=user["u"])

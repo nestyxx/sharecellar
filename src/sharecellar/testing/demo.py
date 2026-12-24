@@ -88,7 +88,11 @@ def build_demo(base: Path, *, mode: str = "live") -> tuple[Service, str]:
     graph.add_file(drive, "Comptabilité/2018/Bilan 2018 (verrouillé).xlsx", b"y" * 90_000, modified=years_ago(8))  # fmt: skip
     graph.checkout(drive, "Comptabilité/2018/Bilan 2018 (verrouillé).xlsx")
 
-    svc = Service(cfg, graph_factory=lambda c: graph, config_path=cfg_path)
+    def connect(c: AppConfig) -> FakeGraph:
+        graph.read_only = not c.deletions_allowed  # like the real client: follows the mode
+        return graph
+
+    svc = Service(cfg, graph_factory=connect, config_path=cfg_path)
     svc.sync_only()
     password = secrets.token_urlsafe(12)
     svc.db.execute("INSERT OR REPLACE INTO users(username, pw_hash, role, created_at) VALUES (?,?,?,?)",

@@ -31,7 +31,7 @@ def ui(env: Env, capsys):
     )
     svc.sync_only()
     app = create_app(svc)
-    token = re.search(r"setup token: (\S+)", capsys.readouterr().out).group(1)
+    token = re.search(r"configuration : (\S+)", capsys.readouterr().out).group(1)
     client = TestClient(app, client=("192.168.1.50", 40000))
     r = client.post("/api/setup", json={"token": token, "username": "admin", "password": PW})
     assert r.status_code == 200, r.text
@@ -141,3 +141,52 @@ def test_a_site_saved_from_the_web_keeps_what_the_explorer_relies_on(ui):
         "off": [],
     }
     assert client.get("/api/plan").json()["count"] == 0
+
+
+def mode_body(**over):
+    return {"mode": "live", "deletion_method": "recycle_bin", "max_deletions_per_run": 5} | over
+
+
+def test_going_live_from_the_web_asks_for_the_password_and_a_new_review(ui):
+    client, svc, env = ui
+    put = lambda body: client.put("/api/settings/mode", json=body)  # noqa: E731
+    assert put(mode_body()).status_code == 403
+    assert put(mode_body(password="wrong password")).status_code == 403
+    assert put(mode_body(password=PW, max_deletions_per_run=0)).status_code == 422
+    assert svc.cfg.effective_mode == "copy"
+    env.db.set_meta("deletions_confirmed", "1")  # an authorisation left over from before
+    assert put(mode_body(password=PW)).status_code == 200
+    assert svc.cfg.effective_mode == "live" and svc.cfg.deletions_allowed
+    assert svc.cfg.defaults.max_deletions_per_run == 5
+    assert env.db.get_meta("deletions_confirmed") == "0"  # the plan has to be read again
+    assert any(r["action"] == "event:mode_changed" for r in svc.audit.tail(10))
+    # back to a harmless mode: no password needed, and deletions are no longer allowed
+    assert put(mode_body(mode="dry-run")).status_code == 200
+    assert svc.cfg.effective_mode == "dry-run" and not svc.cfg.safety.allow_deletions
+
+
+def test_a_dry_run_forced_by_the_container_cannot_be_lifted_from_the_web(ui, monkeypatch):
+    client, svc, _ = ui
+    monkeypatch.setenv("SHARECELLAR_FORCE_DRY_RUN", "1")
+    assert client.get("/api/settings").json()["forced_dry_run"] is True
+    r = client.put("/api/settings/mode", json=mode_body(password=PW))
+    assert r.status_code == 409 and "SHARECELLAR_FORCE_DRY_RUN" in r.json()["detail"]
+    assert svc.cfg.effective_mode == "dry-run" and svc.settings_source() == "file"
+
+
+def test_a_restore_outside_live_mode_is_refused_at_once(ui):
+    client, _, _ = ui
+    r = client.post("/api/restore-folder", json={"library_id": 1, "path": "x", "confirm": True})
+    assert r.status_code == 409 and "Réel" in r.json()["detail"]
+
+
+def test_adding_a_site_reads_its_inventory_without_being_asked(ui, monkeypatch):
+    client, svc, _ = ui
+    started = []
+    monkeypatch.setattr(svc, "sync_in_background", lambda: started.append(True))
+    body = {"url": SITE2, "label": "D", "enabled": True, "libraries": [{"name": "Documents"}]}
+    assert client.post("/api/settings/sites", json=body).json() == {"ok": True, "syncing": True}
+    # a change that adds nothing does not crawl SharePoint again
+    body["label"] = "Direction"
+    assert client.put("/api/settings/sites", json=body).json() == {"ok": True, "syncing": False}
+    assert started == [True]

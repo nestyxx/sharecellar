@@ -202,6 +202,8 @@ label { display: block; font-weight: 500; margin: 0 0 .375rem; color: color-mix(
 .field .hint { color: var(--slate); font-size: .75rem; line-height: 1rem; margin-top: .375rem; }
 .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .field-row .field { margin: 0; }
+/* deux champs côte à côte : un libellé sur deux lignes ne décale pas la saisie voisine */
+.field-row, .libpick .opts { align-items: end; }
 .check { display: flex; align-items: center; gap: .55rem; font-weight: 400; margin: 0; cursor: pointer; }
 
 /* Liste « Anciens depuis plus de » : libellé et liste dans un même cadre */
@@ -337,6 +339,13 @@ pre.logview { margin: 0; max-height: 60vh; overflow: auto; background: var(--sla
 .libpick .row { justify-content: space-between; }
 .libpick .opts { margin-top: .75rem; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .libpick .opts .field { margin: 0; }
+.libpick .opts .full { grid-column: 1 / -1; }
+.libpick .opts p.hint { margin: -.25rem 0 0; color: var(--slate); font-size: .75rem; line-height: 1rem; }
+.mode-choice { display: flex; gap: .625rem; align-items: flex-start; font-weight: 400; margin: 0 0 .75rem; cursor: pointer; }
+.mode-choice input { flex: none; width: 1rem; height: 1rem; padding: 0; margin: .125rem 0 0; accent-color: var(--accent); }
+.mode-choice > span { display: flex; flex-direction: column; }
+.live-opts { border-top: 1px solid var(--slate-100); padding-top: 1rem; margin-bottom: 1rem; }
+.old-pill.out { background: var(--slate-100); color: var(--slate); }
 .preview { border-radius: 6px; background: var(--slate-50); padding: .75rem 1rem; margin-top: 1rem; }
 .preview.bad { background: var(--red-50); color: var(--red); }
 

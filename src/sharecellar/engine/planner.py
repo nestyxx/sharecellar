@@ -101,6 +101,7 @@ class PlanResult:
     candidates: list[Candidate] = field(default_factory=list)
     skipped: Counter = field(default_factory=Counter)
     skipped_bytes: Counter = field(default_factory=Counter)
+    unchosen: list[tuple[str, int]] = field(default_factory=list)  # old enough, but left out
 
     @property
     def total_bytes(self) -> int:
@@ -209,6 +210,8 @@ def iter_candidates(
             continue  # restored on purpose: the retention clock restarts at the restore date
         if not rules.selected(path):
             skip("pinned" if rules.pinned_by(path) else "outside_selection", size)
+            if tally is not None and not globs.match(path):
+                tally.unchosen.append((path, size))  # what choosing it would add
             continue
         if r["checked_out"]:
             skip("checked_out", size)

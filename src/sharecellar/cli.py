@@ -408,7 +408,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         _p("Attention : aucun site configuré, l'interface sera vide.")
     svc.start_background()
     forced = (
-        " (forced by SHARECELLAR_FORCE_DRY_RUN)"
+        " (imposé par SHARECELLAR_FORCE_DRY_RUN)"
         if os.environ.get("SHARECELLAR_FORCE_DRY_RUN")
         else ""
     )
@@ -419,7 +419,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         mode=cfg.effective_mode,
     )
     _p(
-        f"ShareCellar {__version__} — mode {cfg.effective_mode.upper()} — schedule '{cfg.defaults.schedule}'"
+        f"ShareCellar {__version__} — mode {cfg.effective_mode.upper()} — planification '{cfg.defaults.schedule}'"
     )
     if not cfg.web.enabled:
         import time

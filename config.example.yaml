@@ -15,9 +15,10 @@ auth:
 # <destination.root>/logs/ : ils sont conservés et sauvegardés avec l'archive.
 # Pour changer d'emplacement :  journal_dir: /ailleurs
 #
-# Les sites, la rétention par défaut, la planification, le comportement des modifications faites sur le NAS et le
-# chemin des raccourcis se gèrent aussi depuis l'interface web (Paramètres) ; ces changements sont stockés dans
-# /data/settings.yaml et l'emportent sur ce fichier pour ces seules clés. Le mode et la sécurité restent ici.
+# Les sites, la rétention, la planification, le mode (simulation / copie / réel), la façon de supprimer, le
+# comportement des modifications faites sur le NAS et le chemin des raccourcis se gèrent aussi depuis l'interface
+# web (Paramètres). Ces choix sont stockés dans /data/settings.yaml et l'emportent sur ce fichier pour ces seules
+# clés. Restent ici : l'application Entra, le certificat, les chemins et l'accès web.
 
 destination:
   root: /archive                     # dossier du NAS monté (la « cave ») : il contient un dossier par site
@@ -58,20 +59,19 @@ web:
   secure_cookies: false              # true derrière du HTTPS
   # allowed_networks: ["192.168.0.0/16"]   # par défaut : réseaux privés
 
-sites:
-  - url: https://CONTOSO.sharepoint.com/sites/Compta
-    label: Comptabilité              # nom affiché (facultatif)
-    # shortcuts: false               # raccourci pour ce site (par défaut : stub.enabled)
-    retention: 3y                    # rétention par défaut du site (facultatif)
-    # enabled: false                 # met ce site en pause (ni synchronisé, ni archivé)
-    # folder: Comptabilite           # nom du dossier du site sur le NAS (par défaut : « Compta », la fin de l'adresse)
-    libraries:                       # liste explicite : rien n'est touché hors de cette liste
-      - name: Documents
-        retention: 5y                # rétention propre à la bibliothèque (facultatif)
-        exclude: ["**/Modèles/**", "*.one"]
-        # only: ["Comptabilité/2019", "Dossiers clos"]   # n'archiver QUE ces dossiers (vide : toute la bibliothèque)
-        # opt_in: true                                  # rien n'est archivé tant que rien n'est coché dans l'Explorateur
-        # folder: Docs               # sous-dossier facultatif (par défaut : aucun pour « Documents », le nom pour les autres)
-  # Un second site : il a lui aussi son propre dossier (ici « Direction »).
-  # - url: https://CONTOSO.sharepoint.com/sites/Direction
-  #   libraries: [{name: Documents}]
+# Ajoutez vos sites depuis l'interface web (Paramètres → Ajouter un site SharePoint) : rien n'est archivé tant que
+# rien n'est coché dans l'Explorateur. Ils peuvent aussi être déclarés ici, comme ci-dessous.
+sites: []
+#   - url: https://CONTOSO.sharepoint.com/sites/Compta
+#     label: Comptabilité              # nom affiché (facultatif)
+#     # shortcuts: false               # raccourci pour ce site (par défaut : stub.enabled)
+#     retention: 3y                    # rétention par défaut du site (facultatif)
+#     # enabled: false                 # met ce site en pause (ni synchronisé, ni archivé)
+#     # folder: Comptabilite           # nom du dossier du site sur le NAS (par défaut : « Compta », la fin de l'adresse)
+#     libraries:                       # liste explicite : rien n'est touché hors de cette liste
+#       - name: Documents
+#         retention: 5y                # rétention propre à la bibliothèque (facultatif)
+#         exclude: ["**/Modèles/**", "*.one"]
+#         # only: ["Comptabilité/2019", "Dossiers clos"]   # n'archiver QUE ces dossiers (vide : toute la bibliothèque)
+#         # opt_in: true                                   # rien n'est archivé tant que rien n'est coché dans l'Explorateur
+#         # folder: Docs               # sous-dossier facultatif sur le NAS (par défaut : aucun pour « Documents », le nom pour les autres)

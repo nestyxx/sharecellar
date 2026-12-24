@@ -13,7 +13,7 @@ from typing import Any
 
 from croniter import croniter
 
-from .auditlog import AuditLog
+from .auditlog import MODES, AuditLog
 from .config import (
     MANAGED_KEYS,
     AppConfig,
@@ -140,9 +140,39 @@ class Service:
 
     def apply_config(self, new: AppConfig) -> None:
         """Swap the running configuration in place (the web layer and the scheduler share the object)."""
+        could_delete = self.cfg.deletions_allowed
         for name in AppConfig.model_fields:
             setattr(self.cfg, name, getattr(new, name))
         self.audit.multi_site = len(self.cfg.sites) > 1
+        if self.cfg.deletions_allowed != could_delete:
+            self._graph = None  # its read-only guard follows the mode: build it again
+
+    def change_mode(self, mode: str, deletion_method: str, max_deletions: int, who: str) -> None:
+        """Mode and deletion settings chosen in the web UI. Going live, or switching to permanent
+        deletion, cancels the earlier authorisation: the plan must be read again."""
+        if self.cfg.forced_dry_run and mode != "dry-run":
+            raise ConfigError(
+                "la simulation est imposée par le conteneur (SHARECELLAR_FORCE_DRY_RUN) : retirez cette "
+                "variable du fichier compose pour pouvoir changer de mode"
+            )
+        before, method = self.cfg.effective_mode, self.cfg.safety.deletion_method
+        self.update_settings(
+            {
+                "defaults": {"mode": mode, "max_deletions_per_run": max_deletions},
+                "safety": {"allow_deletions": mode == "live", "deletion_method": deletion_method},
+            },
+            who,
+        )
+        stricter = before != "live" or (deletion_method == "permanent" != method)
+        if mode == "live" and stricter:
+            self.revoke_deletions(who)
+        how = "définitive" if deletion_method == "permanent" else "vers la corbeille"
+        self.audit.event(
+            "mode_changed",
+            f"{MODES[before]} → {MODES[mode]} ; suppression {how} ; plafond {max_deletions} par passage",
+            actor=who,
+            mode=self.cfg.effective_mode,
+        )
 
     # ------------------------------------------------------------------ graph
     @property
@@ -171,9 +201,21 @@ class Service:
             libs = self.libraries()
             for lib in libs:
                 if progress:
-                    progress(f"syncing {lib.site_url} / {lib.name}")
+                    progress(f"inventaire : {lib.site_url} / {lib.name}")
                 sync_library(self.cfg, self.db, self.graph, lib)
             return libs
+
+    def sync_in_background(self) -> None:
+        """Read the inventory of newly added sites without making the person ask for it."""
+
+        def work() -> None:
+            try:
+                self.sync_only()
+            except Exception as exc:  # noqa: BLE001
+                self.last_error = f"{type(exc).__name__}: {exc}"
+                log.exception("inventory after a settings change failed")
+
+        threading.Thread(target=work, name="sharecellar-inventory", daemon=True).start()
 
     def plan(self, libs: list[Library] | None = None) -> tuple[planner.PlanResult, str]:
         libs = libs or [lib for lib in self.configured_libraries() if lib.site_cfg.enabled]
@@ -286,7 +328,7 @@ class Service:
             if res is None:  # run lock busy: try again later
                 self.db.execute(f"UPDATE jobs SET state='queued' WHERE id IN ({q})", ids)  # noqa: S608
                 return False
-            state, result = "done", ("dry-run: nothing was copied or deleted"
+            state, result = "done", ("simulation : rien n'a été copié ni supprimé"
                                      if self.cfg.effective_mode == "dry-run" else str(res)[:300])  # fmt: skip
         except RestoreError as exc:
             state, result = "failed", str(exc)
@@ -349,8 +391,14 @@ class Service:
         return counts
 
     def _nas_edits_loop(self) -> None:
-        interval = self.cfg.nas_edits.scan_minutes * 60
-        while not self._stop.wait(30 if self.last_nas_scan is None else interval):
+        waited = 0
+        while not self._stop.wait(5):
+            waited += 5  # read the interval each time: it can be changed from the web UI
+            if waited < (
+                30 if self.last_nas_scan is None else self.cfg.nas_edits.scan_minutes * 60
+            ):
+                continue
+            waited = 0
             try:
                 self.last_nas_scan = self.check_nas_edits()
             except Exception:  # noqa: BLE001

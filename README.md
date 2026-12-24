@@ -88,7 +88,7 @@ sharecellar demo         # faux SharePoint + vrai moteur et vraie interface → 
 3. `sharecellar auth-check`, puis `sharecellar audit` (rapport en lecture seule : volume archivable par tranche d'âge).
 4. `plan` → `run` en `dry-run` → `copy` → `live`, selon [docs/testing.md](docs/testing.md).
 5. Créer un utilisateur web : `docker exec -it sharecellar sharecellar user add admin` (aucun mot de passe par défaut), puis
-   ouvrir `http://<nas>:8080` : les sites, la rétention, la planification et le chemin réseau des raccourcis se règlent dans *Paramètres*.
+   ouvrir `http://<nas>:8080` : les sites, la rétention, la planification, le mode et le chemin réseau des raccourcis se règlent dans *Paramètres*.
 6. Mises à jour automatiques (optionnel) : [docs/updates.md](docs/updates.md).
 
 ## Travailler sur un fichier archivé

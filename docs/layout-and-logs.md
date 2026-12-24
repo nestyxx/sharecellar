@@ -94,10 +94,11 @@ Les changements s'appliquent immédiatement, sans redémarrer le conteneur (l'or
 ### Où sont stockés les réglages
 
 `config.yaml` est monté en lecture seule (il contient aussi les chemins du certificat) : l'interface web ne le réécrit donc jamais. Ses changements vont dans
-**`/data/settings.yaml`**, superposé à `config.yaml` pour ces seules clés : `sites`, `defaults.retention`, `defaults.schedule`, `nas_edits`,
-`destination.unc_prefix`. À la première sauvegarde, la configuration en cours est recopiée dans la surcouche. Une copie `.bak` de la précédente est conservée.
+**`/data/settings.yaml`**, superposé à `config.yaml` pour ces seules clés : `sites`, `defaults.retention`, `defaults.schedule`, `defaults.mode`,
+`defaults.max_deletions_per_run`, `safety.allow_deletions`, `safety.deletion_method`, `nas_edits`, `stub.enabled`, `destination.unc_prefix`.
+Une copie `.bak` de la précédente est conservée. Le mode n'y est écrit que s'il a été changé dans l'interface.
 
-Tout ce qui touche à la sécurité reste dans `config.yaml`, volontairement hors de portée de l'interface web : `defaults.mode`, `safety.*`
-(suppressions autorisées, méthode, limites), `auth`, `destination.root`, `web`. L'onglet *Sécurité et stockage* les affiche en lecture seule.
+Restent dans `config.yaml`, hors de portée de l'interface web : `auth`, `destination.root`, `web` et les autres garde-fous (`safety.kill_switch_file`,
+taux d'erreurs, étiquettes). `SHARECELLAR_FORCE_DRY_RUN` et le fichier d'arrêt d'urgence l'emportent sur tout.
 
 > Pour revenir à « `config.yaml` seul » : arrêtez le conteneur et supprimez `/data/settings.yaml`.

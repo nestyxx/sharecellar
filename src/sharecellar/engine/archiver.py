@@ -105,7 +105,7 @@ class Archiver:
             libs = ensure_libraries(self.cfg, self.db, self.graph)
             self._libs = {lib.id: lib for lib in libs}
             for lib in libs:
-                self.progress(f"inventory: {lib.site_url} / {lib.name}")
+                self.progress(f"inventaire : {lib.site_url} / {lib.name}")
                 sync_library(self.cfg, self.db, self.graph, lib)
             if self.mode == "dry-run":
                 self._dry_run(libs)
@@ -113,7 +113,7 @@ class Archiver:
                 self._live(libs, force_items)
         except StopRun as exc:
             status, note = "stopped", str(exc)
-            self.progress(f"stopped: {exc}")
+            self.progress(f"arrêté : {exc}")
         except Exception as exc:  # noqa: BLE001
             log.exception("run failed")
             status, note = "failed", f"{type(exc).__name__}: {exc}"[:500]

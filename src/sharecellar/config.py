@@ -297,9 +297,12 @@ class AppConfig(_Base):
     @property
     def effective_mode(self) -> str:
         """``dry-run`` unless live mode is requested AND not overridden by the environment."""
-        if os.environ.get("SHARECELLAR_FORCE_DRY_RUN", "").lower() in {"1", "true", "yes"}:
-            return "dry-run"
-        return self.defaults.mode
+        return "dry-run" if self.forced_dry_run else self.defaults.mode
+
+    @property
+    def forced_dry_run(self) -> bool:
+        """The container imposes dry-run: nothing chosen elsewhere can lift it."""
+        return os.environ.get("SHARECELLAR_FORCE_DRY_RUN", "").lower() in {"1", "true", "yes"}
 
     @property
     def deletions_allowed(self) -> bool:
@@ -349,11 +352,13 @@ def _format_errors(exc: ValidationError, source: str) -> str:
 
 
 SETTINGS_FILE = "settings.yaml"
-# What the web UI may manage. Everything else (tenant, certificate, mode, safety gates, paths) stays in
-# config.yaml, which is mounted read-only and edited by an administrator on the NAS.
+# What the web UI may manage (mode and deletion gates included, behind the password). Everything else
+# (tenant, certificate, paths, web access) stays in config.yaml, mounted read-only on the NAS.
+# SHARECELLAR_FORCE_DRY_RUN and the kill switch file override whatever is chosen here.
 MANAGED_KEYS: dict[str, set[str] | None] = {
     "sites": None,  # the whole list
-    "defaults": {"retention", "schedule"},
+    "defaults": {"retention", "schedule", "mode", "max_deletions_per_run"},
+    "safety": {"allow_deletions", "deletion_method"},
     "nas_edits": {"mode", "settle_minutes", "scan_minutes"},
     "destination": {"unc_prefix"},
     "stub": {"enabled"},
@@ -397,7 +402,7 @@ def write_settings(data_dir: str | os.PathLike[str], settings: dict) -> None:
         p.with_name(p.name + ".bak").write_bytes(p.read_bytes())
     header = (
         "# Réglages gérés depuis l'interface web (page Paramètres). Ils complètent config.yaml :\n"
-        "# les sites et la rétention d'ici remplacent ceux de config.yaml. Peut être édité à la main.\n"
+        "# les sites, la rétention et le mode d'ici remplacent ceux de config.yaml. Peut être édité à la main.\n"
     )
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(

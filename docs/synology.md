@@ -19,13 +19,13 @@ Donnez à l'**utilisateur de service** qui fera tourner le conteneur les droits 
 
 ## 2. Configuration
 
-Copiez `config.example.yaml` vers `config/config.yaml` ; renseignez les identifiants tenant/client, les chemins du certificat, `destination.unc_prefix` (le chemin SMB que voient les utilisateurs, ex. `\\NAS\Archives`), le site et ses bibliothèques. Gardez `mode: dry-run`. `chmod 600 config/key.pem`.
+Copiez `config.example.yaml` vers `config/config.yaml` ; renseignez les identifiants tenant/client, les chemins du certificat, `destination.unc_prefix` (le chemin SMB que voient les utilisateurs, ex. `\\NAS\Archives`). Laissez `sites: []` et `mode: dry-run` : les sites et le mode se règlent ensuite dans l'interface. `chmod 600 config/key.pem`.
 
-Une fois le conteneur lancé, **les sites, la rétention, la planification et le chemin des raccourcis se gèrent depuis l'interface web** (*Paramètres*) ; voir [layout-and-logs.md](layout-and-logs.md). Le mode et la sécurité restent dans `config.yaml`.
+Une fois le conteneur lancé, **les sites, la rétention, la planification, le mode et le chemin des raccourcis se gèrent depuis l'interface web** (*Paramètres*) ; voir [layout-and-logs.md](layout-and-logs.md). L'application Entra, le certificat et les chemins restent dans `config.yaml`.
 
 ## 3. Projet compose
 
-Container Manager → **Projet → Créer** → collez `docker-compose.example.yml`, adaptez les trois chemins hôte et `user:`. Gardez `SHARECELLAR_FORCE_DRY_RUN: "1"` pendant les tests (il l'emporte sur `mode: live`).
+Container Manager → **Projet → Créer** → collez `docker-compose.example.yml`, adaptez les trois chemins hôte et `user:`. Pour interdire tout passage en réel pendant une phase de test, ajoutez `SHARECELLAR_FORCE_DRY_RUN: "1"` (il l'emporte sur tout, interface comprise).
 
 L'image vient de `ghcr.io/nestyxx/sharecellar` (voir [updates.md](updates.md) pour les mises à jour automatiques et la version figée). Pas d'accès au registre ? Construisez en local en SSH : `docker build -t sharecellar:local .`
 
@@ -35,7 +35,7 @@ L'image vient de `ghcr.io/nestyxx/sharecellar` (voir [updates.md](updates.md) po
 docker exec -it sharecellar sharecellar auth-check
 docker exec -it sharecellar sharecellar audit            # rapport en lecture seule → data/reports/
 docker exec -it sharecellar sharecellar user add admin   # compte de l'interface web (pas de mot de passe par défaut)
-docker logs sharecellar | grep "setup token"              # autre voie : jeton de première configuration dans l'interface
+docker logs sharecellar | grep "première configuration"   # autre voie : jeton de première configuration dans l'interface
 ```
 
 Ouvrez `http://<ip-du-nas>:8080` depuis le réseau local. L'interface refuse les adresses sources non privées. Les journaux sont en texte brut dans `\\NAS\archives\logs\` (ouvrez `journal.log`). **Ne publiez jamais le port sur Internet, ni via le reverse proxy Synology, sans HTTPS et authentification supplémentaire** — et mettez `web.secure_cookies: true` derrière HTTPS.
@@ -54,7 +54,7 @@ attrib +h \\NAS\archives\.sharecellar
 
 ## 6. Aller plus loin
 
-Suivez [testing.md](testing.md) : `dry-run` → `copy` → `live`. Avant `live`, passez le droit Entra en `write` sur le site de test uniquement, retirez `SHARECELLAR_FORCE_DRY_RUN`, mettez `mode: live` et `safety.allow_deletions: true`, lancez `plan`, relisez-le, puis `confirm-deletions`.
+Suivez [testing.md](testing.md) : `dry-run` → `copy` → `live`. Pour passer en réel : donnez le droit Entra `write` sur le site concerné (de test d'abord), retirez `SHARECELLAR_FORCE_DRY_RUN` s'il est présent, choisissez **Réel** dans *Paramètres → Mode et sécurité*, puis relisez et autorisez le plan dans *Plan & autorisation*.
 
 ## Retour arrière
 

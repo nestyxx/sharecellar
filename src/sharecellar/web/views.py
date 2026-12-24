@@ -53,6 +53,9 @@ class Old:
     total_bytes: int = 0
     folders: Folders = field(default_factory=dict)
     ids: frozenset[str] = frozenset()
+    potential: Folders = field(default_factory=dict)  # old enough but not chosen
+    potential_files: int = 0
+    potential_bytes: int = 0
 
 
 class Views:
@@ -101,6 +104,9 @@ class Views:
                 total_bytes=sum(c.size for c in found),
                 folders=by_folder((c.path, c.size) for c in found),
                 ids=frozenset(c.item_id for c in found),
+                potential=by_folder(tally.unchosen),
+                potential_files=len(tally.unchosen),
+                potential_bytes=sum(size for _, size in tally.unchosen),
             )
 
         return self._get(("old", lib.id, years), self._stamp(lib), build)

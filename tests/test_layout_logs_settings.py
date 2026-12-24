@@ -195,23 +195,26 @@ def test_settings_reject_bad_values_and_keep_the_old_ones(tmp_path):
     with pytest.raises(ConfigError):
         svc.update_settings({"defaults": {"schedule": "not a cron"}}, "alice")
     with pytest.raises(ConfigError):
-        svc.update_settings({"safety": {"allow_deletions": True}}, "alice")  # not web-editable
+        svc.update_settings({"auth": {"type": "secret"}}, "alice")  # not web-editable
     assert svc.cfg.defaults.retention == "3y"
     assert not (tmp_path / "data" / "settings.yaml").exists()
 
 
-def test_mode_and_safety_stay_out_of_reach_of_the_overlay(tmp_path):
+def test_the_overlay_cannot_touch_what_stays_in_config_yaml(tmp_path):
     svc = make_service(tmp_path)
     (tmp_path / "data").mkdir(exist_ok=True)
     (tmp_path / "data" / "settings.yaml").write_text(
         yaml.safe_dump(
-            {"defaults": {"mode": "live", "retention": "7y"}, "safety": {"allow_deletions": False}}
+            {
+                "defaults": {"retention": "7y", "min_size_bytes": 5},
+                "safety": {"error_rate_threshold": 1},
+            }
         ),
         encoding="utf-8",
     )
     cfg = load_config(tmp_path / "config.yaml")
-    assert cfg.defaults.retention == "7y" and cfg.defaults.mode == "dry-run"
-    assert cfg.safety.allow_deletions is True  # from config.yaml: the overlay cannot change it
+    assert cfg.defaults.retention == "7y" and cfg.defaults.min_size_bytes == 0
+    assert cfg.safety.error_rate_threshold == 0.2  # from config.yaml: the overlay cannot change it
     _ = svc
 
 

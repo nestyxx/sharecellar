@@ -1,8 +1,8 @@
 """Settings page API: which SharePoint sites to archive, retention, NAS folders, schedule; log files.
 
-Everything here edits ``<data_dir>/settings.yaml`` (see ``config.MANAGED_KEYS``). The safety gates
-(mode, allow_deletions, deletion method, credentials) are deliberately NOT editable from the web UI:
-they stay in the read-only ``config.yaml``.
+Everything here edits ``<data_dir>/settings.yaml`` (see ``config.MANAGED_KEYS``). The mode and the
+deletion settings ask for the password to go live; credentials and paths are deliberately NOT
+editable from the web UI: they stay in the read-only ``config.yaml``.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from ..config import ConfigError, build_config, load_raw, merge_settings, read_settings
 from ..graph.api import GraphError
 from ..service import Service
+from .security import verify_password
 
 LOG_NAME = re.compile(r"^(runs/)?[A-Za-z0-9._-]+\.(log|jsonl)$")
 
@@ -53,6 +54,13 @@ class GeneralBody(BaseModel):
     shortcuts: bool | None = None
 
 
+class ModeBody(BaseModel):
+    mode: str = Field(pattern="^(dry-run|copy|live)$")
+    deletion_method: str = Field(pattern="^(recycle_bin|permanent)$")
+    max_deletions_per_run: int = Field(ge=0, le=100_000)
+    password: str = Field(default="", max_length=256)
+
+
 class DiscoverBody(BaseModel):
     url: str = Field(max_length=500)
 
@@ -83,6 +91,20 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
             svc.update_settings(changes, who)
         except ConfigError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    def active_libraries() -> set[tuple[str, str]]:
+        return {
+            (s.url.lower(), lb.name.lower()) for s in cfg.sites if s.enabled for lb in s.libraries
+        }
+
+    def save_sites(sites: list[dict[str, Any]], who: str) -> bool:
+        """Save, and read the inventory of whatever is new. True when that was started."""
+        before = active_libraries()
+        save({"sites": sites}, who)
+        if active_libraries() <= before:
+            return False
+        svc.sync_in_background()
+        return True
 
     def library_stats() -> dict[tuple[str, str], dict[str, Any]]:
         out: dict[tuple[str, str], dict[str, Any]] = {}
@@ -129,6 +151,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         return {
             "editable": svc.config_path is not None, "source": svc.settings_source(),
             "mode": cfg.effective_mode, "archive_root": cfg.destination.root,
+            "forced_dry_run": cfg.forced_dry_run, "max_deletions_per_run": cfg.defaults.max_deletions_per_run,
             "unc_prefix": cfg.destination.unc_prefix, "sidecars": cfg.destination.sidecars,
             "logs_dir": str(svc.audit.dir), "tenant_host": _tenant_host(cfg.sites, raw),
             "defaults": {"retention": cfg.defaults.retention, "schedule": cfg.defaults.schedule,
@@ -194,8 +217,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         url = body.url.rstrip("/")
         if any(s["url"].lower() == url.lower() for s in current_sites()):
             raise HTTPException(409, "ce site est déjà configuré")
-        save({"sites": [*current_sites(), _site_dict(body)]}, user["u"])
-        return {"ok": True}
+        return {"ok": True, "syncing": save_sites([*current_sites(), _site_dict(body)], user["u"])}
 
     @app.put("/api/settings/sites")
     def update_site(body: SiteBody, user: dict = Depends(session)) -> dict[str, bool]:
@@ -207,8 +229,7 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
                 break
         else:
             raise HTTPException(404, "site inconnu")
-        save({"sites": sites}, user["u"])
-        return {"ok": True}
+        return {"ok": True, "syncing": save_sites(sites, user["u"])}
 
     @app.delete("/api/settings/sites")
     def delete_site(url: str, user: dict = Depends(session)) -> dict[str, bool]:
@@ -248,6 +269,22 @@ def register(app: FastAPI, svc: Service, session: Callable[..., dict[str, Any]])
         if not changes:
             raise HTTPException(422, "rien à modifier")
         save(changes, user["u"])
+        return {"ok": True}
+
+    @app.put("/api/settings/mode")
+    def change_mode(body: ModeBody, user: dict = Depends(session)) -> dict[str, bool]:
+        if body.mode == "live":
+            row = svc.db.one("SELECT pw_hash FROM users WHERE username=?", (user["u"],))
+            if not row or not verify_password(body.password, row["pw_hash"]):
+                raise HTTPException(403, "mot de passe incorrect")
+            if body.max_deletions_per_run < 1:
+                raise HTTPException(
+                    422, "en mode Réel, le plafond de suppressions doit valoir au moins 1"
+                )
+        try:
+            svc.change_mode(body.mode, body.deletion_method, body.max_deletions_per_run, user["u"])
+        except ConfigError as exc:
+            raise HTTPException(409, str(exc)) from exc
         return {"ok": True}
 
     # ------------------------------------------------------------------ logs

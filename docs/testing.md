@@ -86,7 +86,7 @@ Critères de réussite — les trois premiers sont les inconnues clés :
 ## Phase 4 — `live`, site de test uniquement
 
 1. Passez le droit Entra de **ce site seulement** en `write`.
-2. `mode: live`, `safety.allow_deletions: true`, `deletion_method: recycle_bin`, `max_deletions_per_run: 5`, retirez `SHARECELLAR_FORCE_DRY_RUN`.
+2. Retirez `SHARECELLAR_FORCE_DRY_RUN`, puis dans *Paramètres → Mode et sécurité* : **Réel**, suppression **vers la corbeille**, maximum **5** par passage.
 3. `sharecellar plan` → **relisez la liste exacte** → `sharecellar confirm-deletions <plan-id>` (ou dans l'interface).
 4. `sharecellar run`.
 

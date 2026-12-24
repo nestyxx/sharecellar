@@ -42,8 +42,10 @@ Depuis un poste **du réseau de l'entreprise** (ou en VPN), ouvrez l'adresse fou
 - **Général** : rétention par défaut, planification (quotidienne, hebdomadaire ou expression cron), que faire quand un fichier est modifié
   sur le NAS (remontée manuelle ou automatique), *Laisser un raccourci dans SharePoint* (oui ou non, modifiable aussi site par
   site) et chemin réseau utilisé dans les raccourcis (`\\NAS\archives`).
-- **Sécurité et stockage** : vue en lecture seule de ce qui est fixé dans `config.yaml` (mode, suppressions autorisées, méthode de
-  suppression, dossier d'archive, dossier des logs).
+- **Mode et sécurité** : **Simulation**, **Copie** ou **Réel**. En Réel on choisit la suppression (vers la corbeille ou définitive) et le maximum
+  par passage ; le mot de passe est demandé et le plan doit être relu avant la première suppression. Si le conteneur impose la simulation
+  (`SHARECELLAR_FORCE_DRY_RUN`), seul ce mode est proposé. La **restauration** écrit dans SharePoint : elle n'est possible qu'en Réel.
+  La carte *Stockage* rappelle les dossiers fixés à l'installation.
 
 Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Voir [layout-and-logs.md](layout-and-logs.md).
 
@@ -51,7 +53,7 @@ Tout ce qui est enregistré ici s'applique immédiatement, sans redémarrage. Vo
 
 Tout se fait dans l'**Explorateur**. **Cochez** ce qui doit être archivé, **décochez** ce qui doit rester dans SharePoint : un dossier, un fichier, ou la bibliothèque entière (première ligne). La réponse vaut pour tout ce qui est à l'intérieur ; vous pouvez ensuite y faire des exceptions, et le dossier s'affiche alors **en partie**. La première ligne indique combien de fichiers seraient archivés aujourd'hui.
 
-Un site ajouté depuis l'interface n'archive **rien** tant que rien n'est coché. La rétention et les exclusions, réglées dans les Paramètres, s'appliquent ensuite à ce qui est coché. Cocher du nouveau après avoir autorisé les suppressions redemande la relecture du plan.
+Un site ajouté depuis l'interface n'archive **rien** tant que rien n'est coché. La rétention et les exclusions, réglées dans les Paramètres, s'appliquent ensuite à ce qui est coché. Cocher du nouveau après avoir autorisé les suppressions redemande la relecture du plan. Les pastilles orange comptent les fichiers anciens qui partiraient, les grises ceux qui sont anciens mais non cochés.
 
 ### Les corbeilles SharePoint
 

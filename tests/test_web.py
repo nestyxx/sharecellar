@@ -23,7 +23,7 @@ def web(env: Env, capsys):
     svc = Service(cfg, db=env.db, audit=env.audit, graph_factory=lambda c: env.graph)
     svc.sync_only()
     app = create_app(svc)
-    token = re.search(r"setup token: (\S+)", capsys.readouterr().out).group(1)
+    token = re.search(r"configuration : (\S+)", capsys.readouterr().out).group(1)
     client = TestClient(app, client=("192.168.1.50", 40000))
     return client, svc, token, env
 

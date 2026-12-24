@@ -2,6 +2,23 @@
 
 Toutes les modifications notables sont consignées ici. Format inspiré de Keep a Changelog ; les versions suivent SemVer.
 
+## [0.9.0] - 2026-12-24
+
+### Ajouté
+- **Le mode se choisit dans l'application** (Paramètres → Mode et sécurité) : simulation, copie ou réel, suppression vers la corbeille ou définitive, maximum par passage. Le réel demande le mot de passe et une nouvelle relecture du plan. `SHARECELLAR_FORCE_DRY_RUN` reste un verrou que l'interface ne peut pas lever.
+- L'Explorateur signale aussi les fichiers anciens **non cochés**, dossier par dossier.
+- Un site ajouté ou une bibliothèque ajoutée est inventorié aussitôt.
+
+### Modifié
+- « Sous-dossier de la bibliothèque » devient « Sous-dossier sur le NAS », avec sa valeur automatique affichée et une explication ; l'aperçu du chemin suit la saisie.
+- Une restauration demandée hors mode réel est refusée tout de suite, avec la marche à suivre.
+- Les exemples de configuration et de compose partent sans site fictif et sans simulation forcée.
+- Messages restés en anglais traduits (états du catalogue, motifs d'exclusion, jeton de première configuration, progression).
+
+### Corrigé
+- Champs décalés quand un libellé passait sur deux lignes.
+- Un changement de la fréquence de contrôle du NAS était ignoré jusqu'au redémarrage.
+
 ## [0.8.0] - 2026-12-24
 
 ### Modifié
